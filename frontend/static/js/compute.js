@@ -171,7 +171,7 @@
             if (authState.authenticated && authState.user) {
                 accLbl.textContent = "@" + authState.user.username + " (" + authState.apis.length + ")";
             } else {
-                accLbl.textContent = lang === "zh" ? "登录 / LLM API" : "Sign in / LLM APIs";
+                accLbl.textContent = lang === "zh" ? "账户" : "Account";
             }
         }
     }

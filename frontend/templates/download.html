@@ -26,6 +26,7 @@
                 <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
                     <a class="st-btn st-btn--primary" href="/static/downloads/SlopTotal-Local-GPU-Backend.zip" download>Download .zip</a>
                     <a class="st-btn st-btn--secondary" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">Models on Google Drive →</a>
+                    <a class="st-btn st-btn--ghost" href="#baidu-package">Baidu Netdisk package ↓</a>
                 </div>
                 <p class="docs-note">The zip alone cannot run — it contains no models and no worker environment. See section 2.</p>
             </article>
@@ -87,6 +88,7 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
                     <a class="st-btn st-btn--primary" href="/static/downloads/SlopTotal-Local-GPU-Backend.zip" download>下载 .zip</a>
                     <a class="st-btn st-btn--secondary" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">模型（Google Drive）→</a>
+                    <a class="st-btn st-btn--ghost" href="#baidu-package">百度网盘一键包 ↓</a>
                 </div>
                 <p class="docs-note">仅靠这个 zip 无法运行：不含模型，也不含 worker 运行环境。见第 2 节。</p>
             </article>
@@ -142,7 +144,7 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/download.js"></script>
+<script src="/static/js/download.js?v=20261206b"></script>
 <script>
 (function () {
     function syncDocLang() {
