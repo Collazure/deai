@@ -812,7 +812,46 @@ class WakeProxyHandler(BaseHTTPRequestHandler):
             ctype = "application/javascript; charset=utf-8"
         elif safe.suffix == ".css":
             ctype = "text/css; charset=utf-8"
-        self._send_bytes(200, ctype or "application/octet-stream", safe.read_bytes(), cache="no-cache")
+
+        # Stream from disk (model archives are multi-GB; never read them into memory)
+        # and honour a single Range header so downloads can resume.
+        size = safe.stat().st_size
+        start, end, status = 0, size - 1, 200
+        range_header = self.headers.get("Range", "")
+        if range_header.startswith("bytes="):
+            try:
+                spec = range_header[6:].split(",")[0].strip()
+                first, _, last = spec.partition("-")
+                if first:
+                    start = int(first)
+                    end = int(last) if last else size - 1
+                elif last:
+                    start = max(0, size - int(last))
+                if start > end or start >= size:
+                    raise ValueError
+                status = 206
+            except Exception:
+                start, end, status = 0, size - 1, 200
+        length = end - start + 1
+
+        self.send_response(status)
+        self.send_header("Content-Type", ctype or "application/octet-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        if self.command != "HEAD":
+            with safe.open("rb") as fh:
+                fh.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = fh.read(min(1 << 20, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
         return True
 
     def _is_local_compute_cookie(self) -> bool:
