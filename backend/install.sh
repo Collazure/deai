@@ -67,9 +67,9 @@ if [ "$SKIP_MODEL" -eq 0 ]; then
   GGUF="$ROOT/models_gguf/$GGUF_NAME"
   if [ ! -f "$GGUF" ] && [ "$DOWNLOAD_MODEL" -eq 1 ]; then
     mkdir -p "$ROOT/models_gguf"
-    say "downloading GGUF (4.4 GB, resumable) ..."
-    curl -L --fail -C - -o "$GGUF.part" \
-      "https://sloptotal.mon1tr.com/static/downloads/sloptotal-deai-bilingual-q4_k_m.gguf" && mv "$GGUF.part" "$GGUF"
+    say "downloading GGUF from Google Drive (4.4 GB, resumable) ..."
+    "$PY" "$ROOT/scripts/download_drive.py" 1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l "$GGUF" \
+      --sha256 e2949f1b821956faa80422e7c640d90cf645a43375996e831c93df63825dbced
   fi
   if [ ! -f "$GGUF" ]; then
     say "GGUF not found: $GGUF"

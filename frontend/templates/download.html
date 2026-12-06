@@ -25,8 +25,7 @@
                 </table>
                 <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
                     <a class="st-btn st-btn--primary" href="/static/downloads/SlopTotal-Local-GPU-Backend.zip" download>Download .zip</a>
-                    <a class="st-btn st-btn--secondary" href="/static/downloads/sloptotal-deai-bilingual-q4_k_m.gguf" download>GGUF model (4.4 GB)</a>
-                    <a class="st-btn st-btn--ghost" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">Google Drive folder →</a>
+                    <a class="st-btn st-btn--secondary" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">Models on Google Drive →</a>
                 </div>
                 <p class="docs-note">The zip alone cannot run — it contains no models and no worker environment. See section 2.</p>
             </article>
@@ -38,8 +37,8 @@
                     <tbody>
                         <tr><td>Worker source <code>sloptotal\</code></td><td>~0.1 GB</td><td><code>git clone</code></td></tr>
                         <tr><td>Worker venv</td><td>~4.3 GB</td><td><code>pip install -r requirements.txt</code> (not shippable)</td></tr>
-                        <tr><td>27-engine model cache <code>models\</code></td><td>11.2 GB</td><td>auto-download on first run (HF mirror) or Drive tarball</td></tr>
-                        <tr><td>Rewrite model GGUF</td><td>4.4 GB</td><td>direct link above, or Drive</td></tr>
+                        <tr><td>27-engine model cache <code>models\</code></td><td>11.2 GB</td><td>auto-download on first run (HF mirror)</td></tr>
+                        <tr><td>Rewrite model GGUF</td><td>4.4 GB</td><td>Drive: <a href="https://drive.google.com/file/d/1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l/view" target="_blank" rel="noopener"><code>sloptotal-deai-bilingual-q4_k_m.gguf</code></a></td></tr>
                         <tr><td>Semantic model (optional)</td><td>0.45 GB</td><td>Drive → <code>models\multilingual-minilm\</code></td></tr>
                     </tbody>
                 </table>
@@ -68,6 +67,15 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 <p class="docs-note">Linux / macOS: <code>bash install.sh &amp;&amp; ./start_launcher.sh</code> ·
                     <a href="https://github.com/Collazure/deai" target="_blank" rel="noopener">github.com/Collazure/deai</a></p>
             </article>
+
+            <article class="st-panel docs-article" id="baidu-package-en">
+                <h2>5. One-click package (Baidu Netdisk)</h2>
+                <p>Portable bundle with the 27-engine model cache and the GGUF model included (~16 GB). Install Python 3.12 and Ollama, then run <code>install.ps1</code> and <code>start_launcher.ps1</code>.</p>
+                <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
+                    <a class="st-btn st-btn--secondary" id="baidu-package-link" href="#" aria-disabled="true" data-placeholder="1">Baidu Netdisk · link coming soon</a>
+                </div>
+                <p class="docs-note" id="baidu-package-note">Link placeholder — the share URL will be added after upload.</p>
+            </article>
         </div>
 
         <!-- ================= 中文 ================= -->
@@ -87,8 +95,7 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 </table>
                 <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
                     <a class="st-btn st-btn--primary" href="/static/downloads/SlopTotal-Local-GPU-Backend.zip" download>下载 .zip</a>
-                    <a class="st-btn st-btn--secondary" href="/static/downloads/sloptotal-deai-bilingual-q4_k_m.gguf" download>GGUF 模型（4.4 GB）</a>
-                    <a class="st-btn st-btn--ghost" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">Google Drive 目录 →</a>
+                    <a class="st-btn st-btn--secondary" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">模型（Google Drive）→</a>
                 </div>
                 <p class="docs-note">仅靠这个 zip 无法运行：不含模型，也不含 worker 运行环境。见第 2 节。</p>
             </article>
@@ -100,8 +107,8 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                     <tbody>
                         <tr><td>worker 源码 <code>sloptotal\</code></td><td>约 0.1 GB</td><td><code>git clone</code></td></tr>
                         <tr><td>worker 虚拟环境</td><td>约 4.3 GB</td><td><code>pip install -r requirements.txt</code>（不适合打包分发）</td></tr>
-                        <tr><td>27 引擎模型缓存 <code>models\</code></td><td>11.2 GB</td><td>首次运行自动下载（HF 镜像），或 Drive 压缩包</td></tr>
-                        <tr><td>改写模型 GGUF</td><td>4.4 GB</td><td>上方直链，或 Drive</td></tr>
+                        <tr><td>27 引擎模型缓存 <code>models\</code></td><td>11.2 GB</td><td>首次运行自动下载（HF 镜像）</td></tr>
+                        <tr><td>改写模型 GGUF</td><td>4.4 GB</td><td>Drive：<a href="https://drive.google.com/file/d/1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l/view" target="_blank" rel="noopener"><code>sloptotal-deai-bilingual-q4_k_m.gguf</code></a></td></tr>
                         <tr><td>语义模型（可选）</td><td>0.45 GB</td><td>Drive → <code>models\multilingual-minilm\</code></td></tr>
                     </tbody>
                 </table>
@@ -129,6 +136,15 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 <p class="docs-note">Linux / macOS：<code>bash install.sh &amp;&amp; ./start_launcher.sh</code> ·
                     <a href="https://github.com/Collazure/deai" target="_blank" rel="noopener">github.com/Collazure/deai</a></p>
+            </article>
+
+            <article class="st-panel docs-article" id="baidu-package-zh">
+                <h2>5. 一键包（百度网盘）</h2>
+                <p>含 27 引擎模型缓存与 GGUF 模型的便携包（约 16 GB）。装好 Python 3.12 与 Ollama 后，运行 <code>install.ps1</code> 与 <code>start_launcher.ps1</code> 即可。</p>
+                <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
+                    <a class="st-btn st-btn--secondary" id="baidu-package-link-zh" href="#" aria-disabled="true" data-placeholder="1">百度网盘 · 链接待补充</a>
+                </div>
+                <p class="docs-note" id="baidu-package-note-zh">占位链接，上传完成后填入分享地址。</p>
             </article>
         </div>
     </div>

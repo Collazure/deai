@@ -95,15 +95,11 @@ $ggufDir = Join-Path $Root "models_gguf"
 $gguf = Join-Path $ggufDir "sloptotal-deai-bilingual-q4_k_m.gguf"
 if (-not $SkipModel) {
     if (-not (Test-Path $gguf) -and $DownloadModel) {
-        $url = "https://sloptotal.mon1tr.com/static/downloads/sloptotal-deai-bilingual-q4_k_m.gguf"
-        $part = "$gguf.part"
-        Say "downloading GGUF (4.4 GB, resumable) ..."
-        for ($i = 1; $i -le 3; $i++) {
-            & curl.exe -L --fail -C - -o $part $url
-            if ($LASTEXITCODE -eq 0) { break }
-            Start-Sleep -Seconds 5
-        }
-        if ($LASTEXITCODE -eq 0 -and (Test-Path $part)) { Move-Item $part $gguf -Force }
+        $ggufId = "1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l"
+        $sha = "e2949f1b821956faa80422e7c640d90cf645a43375996e831c93df63825dbced"
+        New-Item -ItemType Directory -Force -Path $ggufDir | Out-Null
+        Say "downloading GGUF from Google Drive (4.4 GB, resumable) ..."
+        & $py (Join-Path $PSScriptRoot "scripts\download_drive.py") $ggufId $gguf --sha256 $sha
     }
     if (-not (Test-Path $gguf)) {
         Say "GGUF not found: $gguf"
