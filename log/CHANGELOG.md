@@ -54,3 +54,15 @@
 - 组装 E:\shares\sloptotal\SlopTotal-Portable：守护端 + worker 源码 + 27 引擎缓存（models，11.16 GB，实体文件非符号链接）+ GGUF + 双语说明 + 安装脚本，共 333 文件 / 15.52 GB；附 安装说明.txt。
 - 启动包更新为 36,755 B（含下载器与打包脚本），网页与 Drive 同步。
 - 注意：部署脚本验证 /download 时容器曾被外部请求唤醒，已 docker stop 恢复 Exited (0)。
+
+## 2026-12-06 · 百度云分卷与数据驱动下载页
+
+- 百度云非会员单文件 4 GB，整包（15.52 GB）改为 **7z 2 GB 分卷**：SlopTotal-Portable.7z.001–.008
+  （7-Zip 26.04 便携版 D:\tools\7zr.exe，-v2000m -mx=0，总计 16,663,008,913 B）。
+- 每卷生成 .sha256 文件，另汇总 SHA256SUMS-portable.txt；8 卷哈希见文件。
+- 下载页第 5 节改为**数据驱动**：模板只放容器，内容从服务端
+  /static/downloads/manifest.json 读取（含分卷名、体积、SHA256、分享链接、说明），
+  中英文自动切换；manifest 与校验文件**不进 git**（.gitignore 忽略 rontend/static/downloads/）。
+- 新增 rontend/static/js/download.js（通用渲染器，已提交）。
+- deploy.sh 增加下载脚本同步；页面验证 /download 200、manifest 200、8 卷可读。
+- 待办：百度云分享链接填入 manifest.json 的 aidu.url / aidu.code，只重传该 JSON 即可生效，无需改代码或重新部署。

@@ -17,8 +17,15 @@
 | 启动包 zip（36,755 B） | 本站 `/static/downloads/` + Drive | ✅ |
 | GGUF 模型 4.36 GB | Drive 文件 `1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l`，SHA256 `e2949f…` | ✅ |
 | 27 引擎缓存 11.16 GB | 已含在百度云傻瓜包中；也可首次运行自动下载 | ✅ |
-| 傻瓜包目录 | `E:\shares\sloptotal\SlopTotal-Portable`（333 文件，15.52 GB） | ✅ 待打包上传百度云 |
-| 百度云链接占位 | 下载页第 5 节 `#baidu-package-link` / `#baidu-package-link-zh` | ⏳ 等用户分享链接 |
+| 百度云分卷 8×2 GB | `E:\shares\sloptotal\SlopTotal-Portable.7z.001`–`.008` + 每卷 `.sha256` + `SHA256SUMS-portable.txt` | ✅ 待上传百度云 |
+| 下载页第 5 节 | 由服务端 `/static/downloads/manifest.json` 驱动（不进 git） | ⏳ 等分享链接 |
+
+## 百度云链接更新流程（无需改代码）
+
+1. 编辑服务端 `/home/sloptotal/web/static/downloads/manifest.json`：
+   `baidu.url` 填分享链接，`baidu.code` 填提取码（可空）。
+2. 直接重传该 JSON 即可，页面下次刷新自动生效；不需要 `deploy.sh`、不产生 git 提交。
+3. 分卷哈希已写入 manifest 的 `volumes[]`，页面会列表显示并链接 `SHA256SUMS-portable.txt`。
 
 ## 待完成
 
