@@ -412,7 +412,7 @@
         },
         openAccountDialog: function () {
             var dlg = document.getElementById("account-dialog");
-            if (dlg && dlg.showModal) { renderAccountDialog(); dlg.showModal(); }
+            if (dlg && dlg.showModal) { renderComputeDialog(); renderAccountDialog(); dlg.showModal(); }
         }
     };
 
@@ -475,6 +475,32 @@
                 probeStatus();
                 var dlg = document.getElementById("compute-dialog");
                 if (dlg) dlg.close();
+            });
+        }
+
+        // Save local GPU address from the Account dialog
+        var saveUrlBtn = document.getElementById("local-url-save-btn");
+        if (saveUrlBtn) {
+            saveUrlBtn.addEventListener("click", function () {
+                var url = (document.getElementById("pref-local-url").value || "").trim().replace(/\/+$/, "");
+                if (url && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(url)) {
+                    alert("Local GPU address must start with http://127.0.0.1 or http://localhost");
+                    return;
+                }
+                prefs.local_gpu_url = url || DEFAULT_PREFS.local_gpu_url;
+                saveLocalPrefs();
+                if (authState.authenticated) {
+                    fetch("/api/user/compute-prefs", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(prefs)
+                    }).catch(function () {});
+                }
+                probeStatus();
+                saveUrlBtn.textContent = ((window.ST_I18N && window.ST_I18N.getLang() === "zh") ? "已保存" : "Saved");
+                setTimeout(function () {
+                    saveUrlBtn.textContent = ((window.ST_I18N && window.ST_I18N.getLang() === "zh") ? "保存地址" : "Save address");
+                }, 1500);
             });
         }
 

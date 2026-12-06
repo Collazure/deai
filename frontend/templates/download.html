@@ -37,8 +37,8 @@
                     <tbody>
                         <tr><td>Worker source <code>sloptotal\</code></td><td>~0.1 GB</td><td><code>git clone</code></td></tr>
                         <tr><td>Worker venv</td><td>~4.3 GB</td><td><code>pip install -r requirements.txt</code> (not shippable)</td></tr>
-                        <tr><td>27-engine model cache <code>models\</code></td><td>11.2 GB</td><td>Drive / HF download</td></tr>
-                        <tr><td>Rewrite model GGUF</td><td>4.4 GB</td><td>Drive → <code>models_gguf\</code></td></tr>
+                        <tr><td>27-engine model cache <code>models\</code></td><td>11.2 GB</td><td>Drive: <code>sloptotal-engine-cache.tar</code></td></tr>
+                        <tr><td>Rewrite model GGUF</td><td>4.4 GB</td><td>Drive: <code>sloptotal-deai-bilingual-q4_k_m.gguf</code></td></tr>
                         <tr><td>Semantic model (optional)</td><td>0.45 GB</td><td>Drive → <code>models\multilingual-minilm\</code></td></tr>
                     </tbody>
                 </table>
@@ -98,8 +98,8 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                     <tbody>
                         <tr><td>worker 源码 <code>sloptotal\</code></td><td>约 0.1 GB</td><td><code>git clone</code></td></tr>
                         <tr><td>worker 虚拟环境</td><td>约 4.3 GB</td><td><code>pip install -r requirements.txt</code>（不适合打包分发）</td></tr>
-                        <tr><td>27 引擎模型缓存 <code>models\</code></td><td>11.2 GB</td><td>Drive / HF 下载</td></tr>
-                        <tr><td>改写模型 GGUF</td><td>4.4 GB</td><td>Drive → <code>models_gguf\</code></td></tr>
+                        <tr><td>27 引擎模型缓存 <code>models\</code></td><td>11.2 GB</td><td>Drive：<code>sloptotal-engine-cache.tar</code></td></tr>
+                        <tr><td>改写模型 GGUF</td><td>4.4 GB</td><td>Drive：<code>sloptotal-deai-bilingual-q4_k_m.gguf</code></td></tr>
                         <tr><td>语义模型（可选）</td><td>0.45 GB</td><td>Drive → <code>models\multilingual-minilm\</code></td></tr>
                     </tbody>
                 </table>

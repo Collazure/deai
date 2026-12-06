@@ -33,7 +33,7 @@
                     <span id="compute-btn-label" data-i18n="nav.compute">Compute</span>
                 </button>
                 <button type="button" id="account-modal-btn" class="st-pill-btn" aria-haspopup="dialog">
-                    <span id="account-btn-label" data-i18n="nav.account">LLM APIs</span>
+                    <span id="account-btn-label" data-i18n="nav.account">Account</span>
                 </button>
                 <select id="lang-select" class="st-select" name="language" aria-label="Language">
                     <option value="en">English</option>
@@ -89,15 +89,6 @@
                     <option value="">—</option>
                 </select>
             </div>
-
-            <div class="st-form-group">
-                <label for="pref-local-url" data-i18n="compute.local_url_label">Local GPU Launcher Address</label>
-                <div class="st-inline-row">
-                    <input id="pref-local-url" type="url" class="st-input" placeholder="http://127.0.0.1:8090" value="http://127.0.0.1:8090">
-                    <button type="button" id="gpu-power-btn" class="st-btn st-btn--secondary" hidden>Wake GPU</button>
-                </div>
-                <p class="st-dialog__status" id="compute-live-status"></p>
-            </div>
         </div>
         <div class="st-dialog__foot">
             <button type="button" class="st-btn st-btn--ghost" data-close-dialog data-i18n="common.close">Close</button>
@@ -108,10 +99,22 @@
     <!-- User Account & Custom Client-Routed LLM APIs Dialog -->
     <dialog id="account-dialog" class="st-dialog st-dialog--wide" closedby="any" aria-labelledby="account-dialog-title">
         <div class="st-dialog__head">
-            <h1 id="account-dialog-title" data-i18n="account.title">Account &amp; Custom LLM APIs</h1>
+            <h1 id="account-dialog-title" data-i18n="account.title">Account</h1>
             <button type="button" class="st-dialog__close" data-close-dialog aria-label="Close">&times;</button>
         </div>
         <div class="st-dialog__body">
+            <!-- Local GPU backend settings -->
+            <section class="st-form-group" id="local-gpu-section" aria-labelledby="local-gpu-heading">
+                <h2 class="st-subhead" id="local-gpu-heading" data-i18n="account.local_gpu_title">Local GPU backend</h2>
+                <label for="pref-local-url" data-i18n="compute.local_url_label">Local GPU Launcher Address</label>
+                <div class="st-inline-row">
+                    <input id="pref-local-url" type="url" class="st-input" placeholder="http://127.0.0.1:8090" value="http://127.0.0.1:8090">
+                    <button type="button" id="gpu-power-btn" class="st-btn st-btn--secondary" hidden>Wake GPU</button>
+                    <button type="button" id="local-url-save-btn" class="st-btn st-btn--secondary" data-i18n="account.save_url">Save address</button>
+                </div>
+                <p class="st-dialog__status" id="compute-live-status"></p>
+            </section>
+
             <!-- Auth View (when signed out) -->
             <div id="auth-view">
                 <p class="st-dialog__hint" data-i18n="account.auth_hint">Sign in to securely store your custom OpenAI-compatible LLM APIs in MySQL. API requests are always routed directly from your browser, never through the server.</p>
