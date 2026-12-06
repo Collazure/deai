@@ -1,39 +1,42 @@
-# 交接说明 · 2026-12-06（Git 仓库版本）
+# 交接说明 · 2026-12-06（Git + Drive 分发版）
 
 ## 当前状态
 
 - **Git 仓库**：`git@github.com:Collazure/deai.git`（SHA-256 仓库），本地 `D:\agent\projects\sloptotal\deai`，
-  `main` 分支已推送 3 个提交。工作树中的模型、venv、备份均被 `.gitignore` 排除。
-- **本地后端**：`D:\projects\Ollama`，`127.0.0.1:8090`，worker 待机，模型 `sloptotal-deai-bilingual`，
-  `version=2026.12.06`，`work_dir` 自动探测。
-- **云端**：`https://sloptotal.mon1tr.com`，`/download` 含「GitHub 安装」段落，
-  `/home/sloptotal/deai` 为服务端仓库副本，`frontend/deploy.sh` 已实测。
-- **容器**：`Exited (0)`（零唤醒有效，非运行状态）。
+  `main` 已推送。工作文件根目录 `D:\agent\projects\sloptotal`，日志在 `log\`。
+- **本地后端**：`D:\projects\Ollama`（已瘦身，约 15.6 GB），守护端 `127.0.0.1:8090`，
+  模型 `sloptotal-deai-bilingual`，`work_dir` 自动探测。
+- **云端**：`https://sloptotal.mon1tr.com`，`/download` 含 GitHub 安装、Drive 模型链接、百度云占位；
+  容器应保持 `Exited (0)`（零唤醒）。
+- **大文件策略**：服务器不再托管模型/大文件；模型走 Google Drive，代码走 GitHub。
 
-## 进行中
+## 已就绪的分发物
 
-- GGUF 上传 Drive：后台任务 `pwsh-118`，日志 `log/upload_gguf.log`。
-- 引擎缓存（11.2 GB）尚未打包上传：`backend/scripts/pack_models.ps1 -Out E:\deai_dist`，
-  完成后用 `gdrive mutate upload` 上传，再在安装脚本/下载页补充文件 ID。
+| 内容 | 位置 | 状态 |
+| --- | --- | --- |
+| 启动包 zip（36,755 B） | 本站 `/static/downloads/` + Drive | ✅ |
+| GGUF 模型 4.36 GB | Drive 文件 `1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l`，SHA256 `e2949f…` | ✅ |
+| 27 引擎缓存 11.16 GB | 已含在百度云傻瓜包中；也可首次运行自动下载 | ✅ |
+| 傻瓜包目录 | `E:\shares\sloptotal\SlopTotal-Portable`（333 文件，15.52 GB） | ✅ 待打包上传百度云 |
+| 百度云链接占位 | 下载页第 5 节 `#baidu-package-link` / `#baidu-package-link-zh` | ⏳ 等用户分享链接 |
 
 ## 待完成
 
-1. 引擎缓存包上传 Drive，并在 `install.ps1/install.sh` 中加入自动下载（文件名 + SHA256 校验）。
-2. 下载页「完整运行所需组件」表补上模型包文件名与大小。
-3. 若仓库需要公开协作，确认 GitHub 端仓库可见性（当前仅本人可访问）。
+1. 用户上传百度云后提供分享链接 → 替换两个占位按钮的 `href`、去掉 `aria-disabled` 与占位文案，
+   重新 `bash frontend/deploy.sh`，并更新 `log/CHANGELOG.md`。
+2. 可选：用 `backend/scripts/pack_models.*` 重新生成缓存包并上传 Drive（当前百度云包已覆盖离线场景）。
+3. 可选：`ollama rm sloptotal-deai` 与 `ollama rm sloptotal-deai-bilingual-retrain` 可再释放约 9 GB
+   （GGUF 与哈希均在 `E:\models\Ollama备份`）。
 
-## 关键常量
+## 常用命令
 
-- Drive 目录：`1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B`（持链接可查看）
-- 服务器：`ssh -i ~/.ssh/id_rsa -p 6000 collazure@64.83.1.141`，前端根 `/home/sloptotal`
 - 前端部署：`cd /home/sloptotal/deai && bash frontend/deploy.sh`
-- 仓库推送：`ssh://git@ssh.github.com:443/Collazure/deai.git`（22 端口被拦），
-  `core.sshCommand` 指定 Windows OpenSSH
-- 模型 SHA256：原版 `e2949f1b821956faa80422e7c640d90cf645a43375996e831c93df63825dbced`；
-  重训版 `cca073d20e26b6168352823476611913196d8da7f411dfa02de2a6b207febd43`
+- 后端启动：`powershell -ExecutionPolicy Bypass -File D:\projects\Ollama\start_launcher.ps1`
+- 状态：`http://127.0.0.1:8090/launcher/status`
+- 仓库推送：`git push`（已配置 Windows OpenSSH + 443 端口）
 
 ## 注意
 
-- 不要 `curl /` 做健康检查（会唤醒容器）；不得 `docker start sloptotal`。
-- `deploy.sh` 只单独挂载模板文件，不能整目录挂载。
-- 新机器克隆需支持 SHA-256 的 Git（≥2.29，`git clone` 直接可用；旧版报 hash algorithm 错误）。
+- 不要 `curl /` 或在部署脚本里请求 `/`，会唤醒容器；发现容器 Running 时 `docker stop sloptotal`。
+- 不要把 GGUF / models / venv 提交进 Git，也不要上传到服务器静态目录（流量）。
+- 新机器克隆需支持 SHA-256 的 Git（≥2.29）。

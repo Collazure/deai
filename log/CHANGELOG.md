@@ -43,3 +43,14 @@
 - wake_proxy 静态文件改为**流式发送**并支持 Range（多 GB 模型可断点续传），避免整文件读入内存。
 - 下载页新增 GGUF 直链按钮（4.4 GB），模型缓存改为「首次运行自动下载（HF 镜像）/ Drive 压缩包」二选一。
 - 已推送仓库提交 a72bef（GitHub Collazure/deai）。
+
+## 2026-12-06 · 大文件走 Drive/GitHub + 百度云傻瓜包
+
+- **流量策略**：服务器不再托管大文件；GGUF 直链已从页面移除，改走 Google Drive（文件 ID 1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l，4,683,073,632 B，SHA256 与原版一致）。
+- 新增 ackend/scripts/download_drive.py：Drive 确认页 + Range 断点续传下载器；install.ps1 -DownloadModel / install.sh --download-model 已接入。
+- 新增 scripts/drive_upload.py（本地工具）：Drive 可续传分片上传，替代会卡死的大文件 CLI。
+- 下载页新增「5. 一键包（百度网盘）」占位（#baidu-package-link / -zh），等分享链接。
+- 清理 D:\projects\Ollama：删除旧版与重训 GGUF（各 4.36 GB，已备份至 E:\models\Ollama备份 且哈希一致）、临时结果文件、旧 launcher 备份、日志清空；释放约 8.7 GB。
+- 组装 E:\shares\sloptotal\SlopTotal-Portable：守护端 + worker 源码 + 27 引擎缓存（models，11.16 GB，实体文件非符号链接）+ GGUF + 双语说明 + 安装脚本，共 333 文件 / 15.52 GB；附 安装说明.txt。
+- 启动包更新为 36,755 B（含下载器与打包脚本），网页与 Drive 同步。
+- 注意：部署脚本验证 /download 时容器曾被外部请求唤醒，已 docker stop 恢复 Exited (0)。
