@@ -11,6 +11,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 SKIP_WORKER=0
 SKIP_MODEL=0
+DOWNLOAD_MODEL=0
 MODEL_NAME="sloptotal-deai-bilingual"
 GGUF_NAME="sloptotal-deai-bilingual-q4_k_m.gguf"
 
@@ -19,6 +20,7 @@ while [ $# -gt 0 ]; do
     --root) ROOT="$2"; shift 2 ;;
     --skip-worker) SKIP_WORKER=1; shift ;;
     --skip-model) SKIP_MODEL=1; shift ;;
+    --download-model) DOWNLOAD_MODEL=1; shift ;;
     -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -63,6 +65,12 @@ fi
 # ---------- 3. rewrite model ----------
 if [ "$SKIP_MODEL" -eq 0 ]; then
   GGUF="$ROOT/models_gguf/$GGUF_NAME"
+  if [ ! -f "$GGUF" ] && [ "$DOWNLOAD_MODEL" -eq 1 ]; then
+    mkdir -p "$ROOT/models_gguf"
+    say "downloading GGUF (4.4 GB, resumable) ..."
+    curl -L --fail -C - -o "$GGUF.part" \
+      "https://sloptotal.mon1tr.com/static/downloads/sloptotal-deai-bilingual-q4_k_m.gguf" && mv "$GGUF.part" "$GGUF"
+  fi
   if [ ! -f "$GGUF" ]; then
     say "GGUF not found: $GGUF"
     say "download it from the Google Drive folder into models_gguf/, then rerun."

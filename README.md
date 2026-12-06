@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1
 ```powershell
 git clone git@github.com:Collazure/deai.git
 cd deai\backend
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -DownloadModel
 powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1
 ```
 
@@ -54,7 +54,7 @@ Linux / macOS:
 ```bash
 git clone git@github.com:Collazure/deai.git
 cd deai/backend
-bash install.sh
+bash install.sh --download-model
 ./start_launcher.sh
 ```
 

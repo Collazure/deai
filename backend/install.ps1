@@ -32,7 +32,8 @@
 param(
     [string]$Root = $PSScriptRoot,
     [switch]$SkipWorker,
-    [switch]$SkipModel
+    [switch]$SkipModel,
+    [switch]$DownloadModel
 )
 
 $ErrorActionPreference = "Stop"
@@ -93,6 +94,17 @@ if (-not $SkipWorker) {
 $ggufDir = Join-Path $Root "models_gguf"
 $gguf = Join-Path $ggufDir "sloptotal-deai-bilingual-q4_k_m.gguf"
 if (-not $SkipModel) {
+    if (-not (Test-Path $gguf) -and $DownloadModel) {
+        $url = "https://sloptotal.mon1tr.com/static/downloads/sloptotal-deai-bilingual-q4_k_m.gguf"
+        $part = "$gguf.part"
+        Say "downloading GGUF (4.4 GB, resumable) ..."
+        for ($i = 1; $i -le 3; $i++) {
+            & curl.exe -L --fail -C - -o $part $url
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 5
+        }
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $part)) { Move-Item $part $gguf -Force }
+    }
     if (-not (Test-Path $gguf)) {
         Say "GGUF not found: $gguf"
         Say "download it from the Google Drive folder and put it in models_gguf\, then rerun."

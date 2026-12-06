@@ -32,3 +32,14 @@
 - 启动包上线（网页直链 + Drive 目录同步），Drive 目录设为持链接可查看。
 - 算力配置弹窗「即将推出」占位改为真实下载入口。
 - 服务端部署日志：`/home/sloptotal/agent-bridge/DEPLOY_CHANGELOG.md`。
+
+## 2026-12-06 · 账户入口统一 + 首页菜单修复
+
+- **本地后端地址入口迁移**：从 Compute 弹窗移到 Account 弹窗顶部「本地 GPU 后端」区块，
+  地址输入、唤醒/释放显卡按钮、连接状态、保存地址按钮集中在一处；保存逻辑复用 compute-preferences 接口。
+- **菜单更名**：Account & Custom LLM APIs → Account / 账户，导航按钮 LLM APIs → Account。
+- **修复首页缺菜单**：首页由容器内 Jinja 渲染，此前镜像内 web/templates 是旧版（无 Download 导航）。
+  已用新模板重建 sloptotal-zh:local 镜像并重建容器（状态 Created，零唤醒保持）。
+- wake_proxy 静态文件改为**流式发送**并支持 Range（多 GB 模型可断点续传），避免整文件读入内存。
+- 下载页新增 GGUF 直链按钮（4.4 GB），模型缓存改为「首次运行自动下载（HF 镜像）/ Drive 压缩包」二选一。
+- 已推送仓库提交 a72bef（GitHub Collazure/deai）。
