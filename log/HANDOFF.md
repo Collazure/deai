@@ -18,7 +18,7 @@
 | GGUF 模型 4.36 GB | Drive 文件 `1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l`，SHA256 `e2949f…` | ✅ |
 | 27 引擎缓存 11.16 GB | 已含在百度云傻瓜包中；也可首次运行自动下载 | ✅ |
 | 百度云分卷 8×2 GB | `E:\shares\sloptotal\SlopTotal-Portable.7z.001`–`.008` + 每卷 `.sha256` + `SHA256SUMS-portable.txt` | ✅ 待上传百度云 |
-| 下载页第 5 节 | 由服务端 `/static/downloads/manifest.json` 驱动（不进 git） | ⏳ 等分享链接 |
+| 下载页第 5 节 | 由服务端 `/static/downloads/manifest.json` 驱动（不进 git） | ✅ 链接已上线 |
 
 ## 百度云链接更新流程（无需改代码）
 

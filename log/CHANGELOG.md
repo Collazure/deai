@@ -66,3 +66,10 @@
 - 新增 rontend/static/js/download.js（通用渲染器，已提交）。
 - deploy.sh 增加下载脚本同步；页面验证 /download 200、manifest 200、8 卷可读。
 - 待办：百度云分享链接填入 manifest.json 的 aidu.url / aidu.code，只重传该 JSON 即可生效，无需改代码或重新部署。
+
+### 百度云链接已上线（2026-12-06）
+
+- 分享链接 https://pan.baidu.com/s/1W9uz4MAnincCCPF0DoldTg?pwd=6q8e，提取码 6q8e
+  已写入服务端 /static/downloads/manifest.json（aidu.url / aidu.code）。
+- 下载页第 5 节自动显示链接、提取码、8 个分卷（名称/大小/SHA256）与校验文件；未改动代码、无 git 提交。
+- 本地留档：E:\shares\sloptotal\manifest.json（与服务器一致）。
