@@ -32,14 +32,31 @@
                 if (note.textContent) host.appendChild(note);
 
                 if (b.url) {
+                    var highlight = document.createElement("div");
+                    highlight.className = "download-highlight";
+                    highlight.style.cssText =
+                        "display:flex;flex-wrap:wrap;align-items:center;gap:12px;" +
+                        "padding:14px 16px;border:1px solid var(--brand);" +
+                        "border-radius:var(--radius-lg);background:var(--brand-soft);" +
+                        "box-shadow:0 0 0 4px var(--brand-soft);" +
+                        "margin:12px 0";
+
                     var a = document.createElement("a");
                     a.className = "st-btn st-btn--secondary";
                     a.href = b.url;
                     a.target = "_blank";
                     a.rel = "noopener";
                     a.textContent = (zh ? (b.label_zh || "百度网盘") : (b.label_en || "Baidu Netdisk"));
-                    if (b.code) a.textContent += " · " + (zh ? "提取码 " : "code ") + b.code;
-                    host.appendChild(a);
+                    highlight.appendChild(a);
+
+                    if (b.code) {
+                        var codeEl = document.createElement("span");
+                        codeEl.className = "docs-note";
+                        codeEl.style.margin = "0";
+                        codeEl.textContent = (zh ? "提取码 " : "Code ") + b.code;
+                        highlight.appendChild(codeEl);
+                    }
+                    host.appendChild(highlight);
                 } else {
                     var pending = document.createElement("p");
                     pending.className = "docs-note";
