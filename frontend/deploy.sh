@@ -7,7 +7,8 @@
 #   1. copies the repo's static JS over the served copies (timestamped backups)
 #   2. renders templates/*.html into /home/sloptotal/web/shells using the app image
 #   3. restarts the zero-wake proxy
-#   4. verifies /, /polish, /guide, /download and the backend zip
+#   4. verifies /polish, /guide, /download and the backend zip
+#      ("/" is skipped: requesting the detector page would wake the container)
 #
 # The main Docker container must stay in "Created" state; this script never starts it.
 
@@ -38,8 +39,12 @@ done
 
 # 2. render shells
 say "rendering shells with $IMAGE"
+TEMPLATE_MOUNTS=()
+for f in "$REPO_DIR"/frontend/templates/*.html; do
+  TEMPLATE_MOUNTS+=(-v "$f:/app/web/templates/$(basename "$f"):ro")
+done
 docker run --rm -e PYTHONPATH=/app \
-  -v "$REPO_DIR/frontend/templates:/app/web/templates:ro" \
+  "${TEMPLATE_MOUNTS[@]}" \
   -v "$REPO_DIR/frontend/export_shells.py:/app/scripts/export_shells.py:ro" \
   -v "$BASE/web/shells:/out" \
   "$IMAGE" python scripts/export_shells.py
@@ -50,9 +55,9 @@ sudo -n systemctl restart sloptotal-wake.service
 sleep 3
 systemctl is-active --quiet sloptotal-wake.service && say "wake proxy: active"
 
-# 4. verify
+# 4. verify (skip "/" on purpose: requesting the detector page wakes the container)
 say "verifying endpoints"
-for p in / /polish /guide /download; do
+for p in /polish /guide /download; do
   code=$(curl -s -o /dev/null -w '%{http_code}' "$HOST$p")
   say "  $p -> $code"
 done

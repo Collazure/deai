@@ -40,8 +40,10 @@ bash frontend/deploy.sh
 The script backs up changed JS, renders shells with the `sloptotal-zh:local` image,
 restarts the proxy and verifies `/`, `/polish`, `/guide`, `/download` plus the zip.
 
-**Zero-wake invariant:** the `sloptotal` container must remain `Created`. Never run
-`docker start sloptotal`; `docker run --rm` for shell rendering is fine.
+**Zero-wake invariant:** the `sloptotal` container must not be running while idle
+(`Created` or `Exited (0)` are both fine). Never `curl /` on production when you only
+want to check the static pages — the detector route wakes the container. Never run
+`docker start sloptotal` manually; only the wake proxy should do that.
 
 ## 3. Release checklist / 发布检查
 
