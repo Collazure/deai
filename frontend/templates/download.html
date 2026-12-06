@@ -67,15 +67,6 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 <p class="docs-note">Linux / macOS: <code>bash install.sh &amp;&amp; ./start_launcher.sh</code> ·
                     <a href="https://github.com/Collazure/deai" target="_blank" rel="noopener">github.com/Collazure/deai</a></p>
             </article>
-
-            <article class="st-panel docs-article" id="baidu-package-en">
-                <h2>5. One-click package (Baidu Netdisk)</h2>
-                <p>Portable bundle with the 27-engine model cache and the GGUF model included (~16 GB). Install Python 3.12 and Ollama, then run <code>install.ps1</code> and <code>start_launcher.ps1</code>.</p>
-                <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
-                    <a class="st-btn st-btn--secondary" id="baidu-package-link" href="#" aria-disabled="true" data-placeholder="1">Baidu Netdisk · link coming soon</a>
-                </div>
-                <p class="docs-note" id="baidu-package-note">Link placeholder — the share URL will be added after upload.</p>
-            </article>
         </div>
 
         <!-- ================= 中文 ================= -->
@@ -137,20 +128,21 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 <p class="docs-note">Linux / macOS：<code>bash install.sh &amp;&amp; ./start_launcher.sh</code> ·
                     <a href="https://github.com/Collazure/deai" target="_blank" rel="noopener">github.com/Collazure/deai</a></p>
             </article>
-
-            <article class="st-panel docs-article" id="baidu-package-zh">
-                <h2>5. 一键包（百度网盘）</h2>
-                <p>含 27 引擎模型缓存与 GGUF 模型的便携包（约 16 GB）。装好 Python 3.12 与 Ollama 后，运行 <code>install.ps1</code> 与 <code>start_launcher.ps1</code> 即可。</p>
-                <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
-                    <a class="st-btn st-btn--secondary" id="baidu-package-link-zh" href="#" aria-disabled="true" data-placeholder="1">百度网盘 · 链接待补充</a>
-                </div>
-                <p class="docs-note" id="baidu-package-note-zh">占位链接，上传完成后填入分享地址。</p>
-            </article>
         </div>
+
+        <!-- Volatile download data lives in /static/downloads/manifest.json (not in git) -->
+        <article class="st-panel docs-article" id="baidu-package" data-manifest="/static/downloads/manifest.json">
+            <h2 data-i18n="download_page.baidu_title">5. One-click package (Baidu Netdisk)</h2>
+            <p data-i18n="download_page.baidu_lead">Split volumes, ~2 GB each, with SHA256 checksums.</p>
+            <div id="baidu-package-body" class="st-stack">
+                <p class="docs-note" data-i18n="download_page.baidu_loading">Loading download links…</p>
+            </div>
+        </article>
     </div>
 </div>
 {% endblock %}
 {% block scripts %}
+<script src="/static/js/download.js"></script>
 <script>
 (function () {
     function syncDocLang() {

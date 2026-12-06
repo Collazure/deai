@@ -34,3 +34,6 @@ dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# Volatile download data (manifest, checksums, archives)
+frontend/static/downloads/
