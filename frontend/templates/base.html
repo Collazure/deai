@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}SlopTotal{% endblock %}</title>
+    <meta name="description" content="{% block meta_description %}Self-hosted AI text detector. {{ engine_count }} open detection engines run on this server; nothing is sent to third parties.{% endblock %}">
+    <meta name="theme-color" content="#f3efe6" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#171512" media="(prefers-color-scheme: dark)">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <meta name="robots" content="noindex">
+    <link rel="preload" href="/static/fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/static/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/static/fonts/fonts.css">
+    <link rel="stylesheet" href="/static/css/tokens.css">
+    <link rel="stylesheet" href="/static/css/system.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="st-root">
+    <header class="st-header">
+        <div class="st-header__inner">
+            <a href="/" class="st-logo" aria-label="SlopTotal home">
+                <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect class="st-logo__tile" width="32" height="32" rx="7"/><g transform="translate(16 18.2) scale(1.16) translate(-16 -18.6)"><path class="st-logo__clean" d="M5.5 22.5A10.5 10.5 0 0 1 16 12" fill="none" stroke-opacity=".55" stroke-width="4.6" stroke-linecap="round"/><path class="st-logo__slop" d="M16 12A10.5 10.5 0 0 1 26.5 22.5" fill="none" stroke-width="4.6" stroke-linecap="round"/><path class="st-logo__needle" d="M15 24L22 15" stroke-width="3.2" stroke-linecap="round"/></g></svg>
+                <span class="st-logo__word">SlopTotal</span>
+            </a>
+            <nav class="st-header__nav" aria-label="Main">
+                <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %} data-i18n="nav.detector">Detect</a>
+                <a href="/polish"{% if request.url.path == "/polish" %} aria-current="page"{% endif %} data-i18n="nav.polish">Polish</a>
+                <a href="/guide"{% if request.url.path == "/guide" %} aria-current="page"{% endif %} data-i18n="nav.docs">Docs</a>
+                <a href="/download"{% if request.url.path == "/download" %} aria-current="page"{% endif %} data-i18n="nav.download">Download</a>
+                <button type="button" id="compute-modal-btn" class="st-pill-btn" aria-haspopup="dialog">
+                    <span id="compute-dot" class="st-compute-dot" data-state="server" aria-hidden="true"></span>
+                    <span id="compute-btn-label" data-i18n="nav.compute">Compute</span>
+                </button>
+                <button type="button" id="account-modal-btn" class="st-pill-btn" aria-haspopup="dialog">
+                    <span id="account-btn-label" data-i18n="nav.account">LLM APIs</span>
+                </button>
+                <select id="lang-select" class="st-select" name="language" aria-label="Language">
+                    <option value="en">English</option>
+                    <option value="zh">简体中文</option>
+                </select>
+            </nav>
+        </div>
+    </header>
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+    <footer class="st-footer">
+        <div class="footer-line">
+            <span data-i18n-html="footer.note">Self-hosted SlopTotal (based on <a href="https://github.com/pablocaeg/sloptotal" target="_blank" rel="noopener">pablocaeg/sloptotal</a> by <a href="https://github.com/pablocaeg" target="_blank" rel="noopener">@pablocaeg</a>).</span>
+            <span>
+                <a href="/docs" data-i18n="footer.dev_api">Dev API Docs</a> ·
+                <a href="https://github.com/pablocaeg/sloptotal" target="_blank" rel="noopener" data-i18n="footer.repo">GitHub Repo</a> ·
+                <span data-i18n="footer.license">MIT licence</span>
+            </span>
+        </div>
+    </footer>
+
+    <!-- Per-Task Compute Allocation Dialog -->
+    <dialog id="compute-dialog" class="st-dialog" closedby="any" aria-labelledby="compute-dialog-title">
+        <div class="st-dialog__head">
+            <h1 id="compute-dialog-title" data-i18n="compute.title">Compute Allocation</h1>
+            <button type="button" class="st-dialog__close" data-close-dialog aria-label="Close">&times;</button>
+        </div>
+        <div class="st-dialog__body">
+            <p class="st-dialog__hint" data-i18n="compute.desc">Assign compute backends independently for detection and polishing. Default Auto mode prefers your Local GPU when online.</p>
+
+            <div class="st-form-group">
+                <label for="pref-detect-backend" data-i18n="compute.detect_label">Text Detection Backend</label>
+                <select id="pref-detect-backend" class="st-select st-select--full">
+                    <option value="auto" data-i18n="compute.detect_auto">Auto (Local GPU → Server CPU)</option>
+                    <option value="local" data-i18n="compute.local_gpu">Local GPU Only</option>
+                    <option value="server" data-i18n="compute.server_cpu">Server CPU Only</option>
+                </select>
+            </div>
+
+            <div class="st-form-group">
+                <label for="pref-polish-backend" data-i18n="compute.polish_label">Text Polish / Rewrite Backend</label>
+                <select id="pref-polish-backend" class="st-select st-select--full">
+                    <option value="auto" data-i18n="compute.polish_auto">Auto (Local GPU → Client LLM API)</option>
+                    <option value="local" data-i18n="compute.polish_local">Local GPU (Ollama)</option>
+                    <option value="llm_api" data-i18n="compute.polish_api">Client-Direct LLM API</option>
+                </select>
+            </div>
+
+            <div class="st-form-group" id="pref-polish-api-wrap">
+                <label for="pref-polish-api-select" data-i18n="compute.polish_api_pick">Selected LLM API for Polish (routed directly from browser)</label>
+                <select id="pref-polish-api-select" class="st-select st-select--full">
+                    <option value="">—</option>
+                </select>
+            </div>
+
+            <div class="st-form-group">
+                <label for="pref-local-url" data-i18n="compute.local_url_label">Local GPU Launcher Address</label>
+                <div class="st-inline-row">
+                    <input id="pref-local-url" type="url" class="st-input" placeholder="http://127.0.0.1:8090" value="http://127.0.0.1:8090">
+                    <button type="button" id="gpu-power-btn" class="st-btn st-btn--secondary" hidden>Wake GPU</button>
+                </div>
+                <p class="st-dialog__status" id="compute-live-status"></p>
+            </div>
+        </div>
+        <div class="st-dialog__foot">
+            <button type="button" class="st-btn st-btn--ghost" data-close-dialog data-i18n="common.close">Close</button>
+            <button type="button" id="compute-save-btn" class="st-btn st-btn--primary" data-i18n="common.save">Save Allocation</button>
+        </div>
+    </dialog>
+
+    <!-- User Account & Custom Client-Routed LLM APIs Dialog -->
+    <dialog id="account-dialog" class="st-dialog st-dialog--wide" closedby="any" aria-labelledby="account-dialog-title">
+        <div class="st-dialog__head">
+            <h1 id="account-dialog-title" data-i18n="account.title">Account &amp; Custom LLM APIs</h1>
+            <button type="button" class="st-dialog__close" data-close-dialog aria-label="Close">&times;</button>
+        </div>
+        <div class="st-dialog__body">
+            <!-- Auth View (when signed out) -->
+            <div id="auth-view">
+                <p class="st-dialog__hint" data-i18n="account.auth_hint">Sign in to securely store your custom OpenAI-compatible LLM APIs in MySQL. API requests are always routed directly from your browser, never through the server.</p>
+                <div class="st-seg-tabs" role="tablist">
+                    <button type="button" class="st-seg-tab is-active" id="auth-tab-login" data-i18n="account.login">Sign In</button>
+                    <button type="button" class="st-seg-tab" id="auth-tab-register" data-i18n="account.register">Register</button>
+                </div>
+                <form id="auth-form" class="st-stack">
+                    <div class="st-form-group">
+                        <label for="auth-username" data-i18n="account.username">Username</label>
+                        <input id="auth-username" type="text" class="st-input" autocomplete="username" required minlength="3" maxlength="32" autofocus>
+                    </div>
+                    <div class="st-form-group">
+                        <label for="auth-password" data-i18n="account.password">Password</label>
+                        <input id="auth-password" type="password" class="st-input" autocomplete="current-password" required minlength="6">
+                    </div>
+                    <p class="st-dialog__error" id="auth-error" hidden></p>
+                    <button type="submit" id="auth-submit-btn" class="st-btn st-btn--primary" data-i18n="account.login">Sign In</button>
+                </form>
+            </div>
+
+            <!-- Logged-in View -->
+            <div id="user-api-view" hidden>
+                <div class="st-user-bar">
+                    <span><strong id="user-display-name"></strong> · <span data-i18n="account.client_routed_badge">Browser-direct routing</span></span>
+                    <button type="button" id="auth-logout-btn" class="st-btn st-btn--ghost" style="padding:4px 10px;font-size:12px;min-height:auto" data-i18n="account.logout">Sign Out</button>
+                </div>
+
+                <div id="user-api-list" class="st-api-list"></div>
+
+                <form id="llm-api-form" class="st-api-form">
+                    <h2 class="st-subhead" id="llm-form-heading" data-i18n="account.add_api">Add Custom LLM API</h2>
+                    <input type="hidden" id="llm-api-id" value="">
+                    <div class="st-grid-2">
+                        <div class="st-form-group">
+                            <label for="llm-api-name" data-i18n="account.api_name">Label</label>
+                            <input id="llm-api-name" type="text" class="st-input" placeholder="DeepSeek / SiliconFlow / OpenAI" required>
+                        </div>
+                        <div class="st-form-group">
+                            <label for="llm-api-model" data-i18n="account.api_model">Model Name</label>
+                            <input id="llm-api-model" type="text" class="st-input" placeholder="deepseek-chat / gpt-4o-mini" required>
+                        </div>
+                    </div>
+                    <div class="st-form-group">
+                        <label for="llm-api-url" data-i18n="account.api_url">OpenAI-Compatible Base URL</label>
+                        <input id="llm-api-url" type="url" class="st-input" placeholder="https://api.deepseek.com/v1" required>
+                    </div>
+                    <div class="st-form-group">
+                        <label for="llm-api-key" data-i18n="account.api_key">API Key</label>
+                        <input id="llm-api-key" type="password" class="st-input" placeholder="sk-..." autocomplete="off">
+                    </div>
+                    <label class="st-check-row">
+                        <input id="llm-api-default" type="checkbox">
+                        <span data-i18n="account.set_default">Set as default LLM API</span>
+                    </label>
+
+                    <div id="api-test-progress" class="st-prog" hidden>
+                        <div class="st-prog__track"><div class="st-prog__bar is-indeterminate"></div></div>
+                        <span class="st-prog__label" id="api-test-status"></span>
+                    </div>
+                    <p class="st-dialog__status" id="llm-form-status"></p>
+
+                    <div class="st-inline-row">
+                        <button type="button" id="llm-test-btn" class="st-btn st-btn--secondary" data-i18n="account.test_api">Test Reachability (Client)</button>
+                        <button type="submit" id="llm-save-btn" class="st-btn st-btn--primary" data-i18n="account.save_api">Save API</button>
+                        <button type="button" id="llm-cancel-edit-btn" class="st-btn st-btn--ghost" hidden data-i18n="common.cancel">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </dialog>
+
+    <script src="/static/js/compute.js"></script>
+    <script src="/static/js/i18n.js"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

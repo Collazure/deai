@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Models / weights (never commit)
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+models/
+models_gguf/
+
+# Local runtime data
+feedback/
+bundle_version.txt
+worker.log
+launcher.log
+
+# Build artefacts
+*.zip
+*.tar
+*.tar.gz
+dist/
+
+# Frontend backups produced by deploy.sh
+*.bak_*
+*.bak*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

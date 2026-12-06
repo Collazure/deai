@@ -1,0 +1,432 @@
+{% extends "base.html" %}
+{% block title %}Docs: SlopTotal{% endblock %}
+{% block content %}
+<div class="band home-band">
+    <section class="measure home-hero">
+        <h1 class="display" data-i18n="docs_page.title">Documentation</h1>
+        <p class="home-hero__lead" data-i18n="docs_page.lead">User guide, Local GPU backend deployment walkthrough, and API usage instructions.</p>
+    </section>
+
+    <div class="measure docs-layout">
+        <aside class="docs-nav" aria-label="Documentation sections">
+            <a href="#quickstart" class="docs-nav__link" data-i18n="docs_page.nav_start">1. User Guide</a>
+            <a href="#local-gpu" class="docs-nav__link is-featured" data-i18n="docs_page.nav_gpu">2. Local GPU Setup ★</a>
+            <a href="#llm-api" class="docs-nav__link" data-i18n="docs_page.nav_llm">3. Custom LLM APIs</a>
+            <a href="#dev-api" class="docs-nav__link" data-i18n="docs_page.nav_dev">4. Developer REST API</a>
+            <a href="#cloud-dpo" class="docs-nav__link" data-i18n="docs_page.nav_dpo">5. Cloud DPO Training</a>
+        </aside>
+
+        <div class="docs-content">
+            <!-- English Docs -->
+            <div class="docs-lang" data-doc-lang="en">
+                <article id="quickstart" class="st-panel docs-article">
+                    <h2>1. User Guide</h2>
+                    <p>SlopTotal combines <strong>27 open AI detection engines</strong> (including specialized Chinese academic models such as <code>PaperPass v3</code> and <code>Xiaoyu</code> alongside English/multilingual classifiers and perplexity tests) into one calibrated 0–100 score.</p>
+                    <ul>
+                        <li><strong>Detect (<code>/</code>)</strong>: Paste text (80+ words recommended), upload <code>.pdf</code> / <code>.docx</code> / <code>.txt</code> / <code>.md</code>, scan a web page, or check AI website-builder fingerprints.</li>
+                        <li><strong>Reading the Score</strong>: <code>0–30</code> Clean (likely human) · <code>30–45</code> Low risk · <code>45–55</code> Suspicious · <code>55–80</code> Likely AI · <code>80–100</code> Slop detected.</li>
+                        <li><strong>Self-Learning Feedback</strong>: At the bottom of any report (both Server CPU and Local GPU), click <em>A person</em> or <em>AI</em> to submit feedback to the cloud calibration store, automatically re-optimize ensemble weights, and hot-reload them to your Local GPU.</li>
+                        <li><strong>Polish Studio (<code>/polish</code>)</strong>: Jump directly from a report via <em>Polish / De-AI →</em> or open <strong>Polish</strong> in the top bar. It flags high-AI paragraphs, rewrites them with anti-fingerprint sampling (up to 3 best-of rounds), and automatically re-checks the score.</li>
+                    </ul>
+                </article>
+
+                <article id="local-gpu" class="st-panel docs-article docs-article--featured">
+                    <span class="polish-card__badge">Recommended for NVIDIA GPU Nodes (Desktops / Workstations / Laptops)</span>
+                    <h2>2. Local GPU Backend Deployment Guide</h2>
+                    <p>If your computer has an NVIDIA GPU, you can run the full <strong>27-engine</strong> detector (including all 4 Chinese academic models + live cloud-calibrated weights) and local Ollama rewriter directly on your own graphics card. Because your browser connects to <code>http://127.0.0.1:8090</code> locally, <strong>it works from any network (campus Wi-Fi, hotspot, home) without VPN or port forwarding</strong>, stays automatically synced with cloud architecture &amp; weights, and sleeps at <strong>0 MB VRAM</strong> when idle.</p>
+
+                    <h3>Hardware Recommendations</h3>
+                    <table class="docs-table">
+                        <thead><tr><th>GPU VRAM</th><th>Recommended Setup</th><th>Typical Speed</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>12 GB+</strong></td><td>CUDA 27-engine detector + Ollama <code>qwen2.5:14b</code> or <code>jialinyyzz/humanizer-GGUF</code></td><td>~1–2s detect / ~4s polish</td></tr>
+                            <tr><td><strong>8–10 GB</strong></td><td>CUDA 27-engine detector + Ollama <code>qwen2.5:7b</code> (<code>keep_alive: 5m</code>)</td><td>~2s detect / ~5s polish</td></tr>
+                            <tr><td><strong>6 GB</strong></td><td>Ollama <code>qwen2.5:7b</code> on GPU; detection on Server CPU or hybrid</td><td>~5–8s polish</td></tr>
+                        </tbody>
+                    </table>
+
+                    <h3>Step 1: Prepare Python, CUDA &amp; Sync Cloud 27-Engine Bundle</h3>
+                    <p>Choose a directory with at least 15 GB free disk space (e.g. <code>D:\sloptotal-gpu</code> on Windows or <code>~/sloptotal-gpu</code> on Linux). Install Python 3.10–3.12, clone the base repository, and <strong>overlay the cloud 27-engine + Chinese calibration bundle</strong> (skipping this leaves you with upstream's 23 English-only engines and weak Chinese accuracy):</p>
+                    <pre class="docs-code"><code>git clone https://github.com/pablocaeg/sloptotal.git sloptotal
+cd sloptotal
+# Sync cloud 27-engine architecture, 4 Chinese models &amp; live learned weights:
+curl -fsSL https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz | tar -xz
+
+python -m venv venv
+# Windows: venv\Scripts\activate   |   Linux/macOS: source venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cu124
+pip install -r requirements.txt</code></pre>
+                    <p>Verify GPU detection: <code>python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"</code> should print <code>True</code>.</p>
+
+                    <h3>Step 2: Install Ollama for Local GPU Rewriting</h3>
+                    <p>Download and install <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>, then pull a rewrite model matching your VRAM:</p>
+                    <pre class="docs-code"><code># 8–10 GB VRAM:
+ollama pull qwen2.5:7b
+# 12 GB+ VRAM (optional dedicated humanizer):
+ollama pull hf.co/jialinyyzz/humanizer-GGUF</code></pre>
+
+                    <h3>Step 3: Run the 0-VRAM Standby Launcher on <code>127.0.0.1:8090</code></h3>
+                    <p>Start the lightweight local launcher (listens on <code>http://127.0.0.1:8090</code>, uses ~10 MB RAM and 0 MB VRAM in standby). It automatically wakes CUDA SlopTotal on internal port <code>8091</code> when you scan or polish, and automatically frees all VRAM after 10 minutes of inactivity or when you click <strong>Sleep GPU</strong> in the web UI.</p>
+                    <ul>
+                        <li><strong>Automatic Cloud Sync</strong>: Before waking <code>:8091</code>, the launcher checks <code>GET /api/sync/manifest</code> — if the cloud architecture version changed it downloads <code>/api/sync/bundle.tar.gz</code>, and always pulls fresh weights from <code>/api/calibration/live</code>.</li>
+                        <li><strong>Two-Way Feedback Loop</strong>: Feedback submitted on Local GPU reports is saved to the cloud via <code>POST /api/feedback/external</code> and immediately hot-reloaded on your machine via <code>POST /api/calibration/sync</code>.</li>
+                        <li><strong>CORS &amp; Local Network Header</strong>: Make sure all endpoints (including <code>/api/stream/*</code> and <code>/api/report/*</code>) return <code>Access-Control-Allow-Origin: https://sloptotal.mon1tr.com</code> and <code>Access-Control-Allow-Private-Network: true</code>.</li>
+                        <li><strong>Auto-Start (No Terminal Window)</strong>: On Windows, register <code>pythonw.exe gpu_launcher.py</code> in Task Scheduler at logon; on Linux, enable a <code>systemd --user</code> service.</li>
+                    </ul>
+
+                    <h3>Step 4: Connect from This Website</h3>
+                    <ol>
+                        <li>Click <strong>Compute</strong> in the top navigation bar.</li>
+                        <li>Set <strong>Local GPU Launcher Address</strong> to <code>http://127.0.0.1:8090</code> and select <strong>Auto</strong> (or <strong>Local GPU</strong>) for Detection &amp; Polish.</li>
+                        <li>When Chrome asks <em>"Allow sloptotal.mon1tr.com to access devices on your local network?"</em>, click <strong>Allow</strong> once.</li>
+                        <li>The status dot turns <strong>green</strong>. You can now use <strong>Wake GPU</strong> / <strong>Sleep GPU</strong> directly from the Compute dialog.</li>
+                    </ol>
+
+                    <h3>Troubleshooting</h3>
+                    <ul>
+                        <li><strong>Red dot / unreachable</strong>: Verify <code>http://127.0.0.1:8090/launcher/status</code> opens in a browser tab, and ensure proxy tools (Clash, etc.) bypass <code>127.0.0.1</code>.</li>
+                        <li><strong>Weak Chinese detection locally</strong>: Make sure you synced <code>/api/sync/bundle.tar.gz</code> (27 engines) and downloaded the 4 Chinese models with <code>HF_ENDPOINT=https://hf-mirror.com</code>.</li>
+                        <li><strong>Slow first model download (Mainland China)</strong>: Set <code>HF_ENDPOINT=https://hf-mirror.com</code> before the first run.</li>
+                    </ul>
+                </article>
+
+                <article id="llm-api" class="st-panel docs-article">
+                    <h2>3. Custom LLM APIs (Client-Direct Routing)</h2>
+                    <p>Don't have a GPU on hand? You can plug in your own OpenAI-compatible LLM API (DeepSeek, SiliconFlow, Qwen DashScope, OpenAI, Gemini OpenAI endpoint, etc.) for De-AI rewriting.</p>
+                    <ol>
+                        <li>Click <strong>Sign in / LLM APIs</strong> in the top bar and register or sign in (credentials &amp; saved APIs are stored per-user in MySQL).</li>
+                        <li>Add an API entry with a label, <strong>OpenAI-compatible Base URL</strong> (e.g. <code>https://api.deepseek.com/v1</code>), <strong>Model Name</strong> (e.g. <code>deepseek-chat</code>), and <strong>API Key</strong>.</li>
+                        <li>Click <strong>Test Reachability (Client)</strong> to verify directly from your browser.</li>
+                        <li>Open <strong>Compute</strong> to assign that API to the <strong>Polish</strong> task.</li>
+                    </ol>
+                    <p class="docs-note"><strong>Privacy &amp; Routing Guarantee</strong>: All reachability tests and rewrite calls go <strong>directly from your browser to your chosen LLM provider</strong>—they never pass through this server.</p>
+                </article>
+
+                <article id="dev-api" class="st-panel docs-article">
+                    <h2>4. SlopTotal Developer REST API</h2>
+                    <p>Distinct from your personal LLM APIs above, SlopTotal also exposes its own HTTP detection and sync APIs for scripts, local workers, and browser extensions. Browse interactive Swagger docs at <a href="/docs"><strong>/docs</strong></a>.</p>
+                    <pre class="docs-code"><code># Full 27-engine text analysis
+curl -X POST https://sloptotal.mon1tr.com/api/analyze \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Paste at least 50 characters of text here..."}'
+
+# Inspect live feedback-calibrated weights (zero-wake)
+curl https://sloptotal.mon1tr.com/api/calibration/live
+
+# Check cloud 27-engine bundle version &amp; download sync tarball (zero-wake)
+curl https://sloptotal.mon1tr.com/api/sync/manifest
+curl -fsSL https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz -o bundle.tar.gz</code></pre>
+                </article>
+
+                <article id="cloud-dpo" class="st-panel docs-article">
+                    <span class="polish-card__badge">Train in Cloud (¥2–5) · Infer Locally on 8 GB+ GPU</span>
+                    <h2>5. Cloud QLoRA-DPO Model Training Guide (Custom De-AI Model)</h2>
+                    <p>General-purpose Instruct models naturally produce smooth, low-perplexity prose that Chinese RoBERTa/BERT detectors still flag. To get much stronger local rewriting on an <strong>8 GB GPU (e.g. RTX 5070 Laptop / RTX 4060)</strong> without renting cloud inference permanently, train a lightweight <strong>QLoRA-DPO</strong> adapter on a cloud 24 GB GPU (~1 hour, ¥2–5 on AutoDL / RunPod) using SlopTotal's 4 Chinese detectors as an automatic reward scorer, export a <strong>4.7 GB Q4_K_M GGUF</strong>, and run it offline forever in your local Ollama.</p>
+
+                    <h3>Hardware &amp; Cost Overview</h3>
+                    <table class="docs-table">
+                        <thead><tr><th>Stage</th><th>Recommended Hardware</th><th>Time &amp; Cost</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>1. Build Preference Pairs</strong> (500–1,000 pairs)</td><td>Any LLM API + SlopTotal <code>/api/analyze</code> (4 Chinese engines as auto-scorer)</td><td>~20–40 min · ¥5–15 API</td></tr>
+                            <tr><td><strong>2. QLoRA-DPO Fine-Tuning</strong> (<code>Qwen2.5-7B-Instruct</code>, 4-bit, <code>r=16</code>)</td><td>Cloud 24 GB GPU (RTX 4090 / A10G) via LLaMA-Factory or Unsloth</td><td>~30–60 min · ¥2–5 rent</td></tr>
+                            <tr><td><strong>3. Merge &amp; Export Q4_K_M GGUF</strong> (~4.7 GB)</td><td>Cloud instance CPU/GPU → download to local PC</td><td>~5 min · ¥0</td></tr>
+                            <tr><td><strong>4. Daily Local Inference</strong> (Ollama)</td><td>Local <strong>8 GB+ GPU</strong> (e.g. RTX 5070 Laptop: ~5.5 GB VRAM)</td><td>¥0 forever, offline</td></tr>
+                        </tbody>
+                    </table>
+
+                    <h3>Step 1: Auto-Generate DPO Preference Pairs (<code>dpo_zh_deai.json</code>)</h3>
+                    <p>Collect 200–300 Chinese academic/essay paragraphs. For each paragraph, sample 4–6 rewrites (using two-stage fact-outline redrafting + varied temperatures), score every candidate via <code>POST /api/analyze</code>, and keep pairs where <code>score(chosen) &lt;= 25</code> and <code>score(rejected) - score(chosen) &gt;= 40</code>:</p>
+                    <pre class="docs-code"><code>[
+  {
+    "conversations": [
+      { "from": "system", "value": "将下面段落改写为自然、平实、非对称句式的人类学术表达，保留所有数据、专有名词与文献角标。" },
+      { "from": "human", "value": "&lt;Original high-AI paragraph&gt;" }
+    ],
+    "chosen":   { "from": "gpt", "value": "&lt;Lowest-scoring rewrite (&lt;25) with all facts preserved&gt;" },
+    "rejected": { "from": "gpt", "value": "&lt;High-scoring AI rewrite (&gt;75)&gt;" }
+  }
+]</code></pre>
+
+                    <h3>Step 2: Run QLoRA-DPO on a Cloud 24 GB GPU (LLaMA-Factory)</h3>
+                    <pre class="docs-code"><code># On cloud RTX 4090 (Ubuntu + CUDA 12.x), set HF mirror in Mainland China:
+export HF_ENDPOINT=https://hf-mirror.com
+git clone --depth 1 https://github.com/hiyouga/LLaMA-Factory.git
+cd LLaMA-Factory &amp;&amp; pip install -e ".[torch,metrics,bitsandbytes]"
+
+# Register dpo_zh_deai.json in data/dataset_info.json (ranking: true, formatting: sharegpt)
+# Create dpo_qwen7b.yaml:
+cat &lt;&lt;'EOF' &gt; dpo_qwen7b.yaml
+model_name_or_path: Qwen/Qwen2.5-7B-Instruct
+stage: dpo
+do_train: true
+finetuning_type: lora
+lora_rank: 16
+lora_alpha: 32
+lora_target: all
+quantization_bit: 4
+dataset: dpo_zh_deai
+template: qwen
+cutoff_len: 1536
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 8
+learning_rate: 5.0e-6
+num_train_epochs: 2.0
+pref_beta: 0.1
+bf16: true
+output_dir: saves/qwen2.5-7b-deai-dpo
+EOF
+
+llamafactory-cli train dpo_qwen7b.yaml</code></pre>
+
+                    <h3>Step 3: Merge LoRA, Quantize to Q4_K_M GGUF &amp; Load into Local Ollama</h3>
+                    <pre class="docs-code"><code># 1. Merge LoRA adapter into full weights on cloud GPU:
+llamafactory-cli export --model_name_or_path Qwen/Qwen2.5-7B-Instruct \
+  --adapter_name_or_path saves/qwen2.5-7b-deai-dpo \
+  --template qwen --finetuning_type lora --export_dir exports/qwen2.5-7b-deai
+
+# 2. Convert &amp; quantize to Q4_K_M GGUF (~4.7 GB) with llama.cpp:
+python llama.cpp/convert_hf_to_gguf.py exports/qwen2.5-7b-deai --outfile sloptotal-deai-f16.gguf
+./llama.cpp/build/bin/llama-quantize sloptotal-deai-f16.gguf sloptotal-deai-q4_k_m.gguf Q4_K_M
+
+# 3. Download sloptotal-deai-q4_k_m.gguf to your local GPU machine &amp; create Ollama model:
+cat &lt;&lt;'EOF' &gt; Modelfile
+FROM ./sloptotal-deai-q4_k_m.gguf
+PARAMETER temperature 0.95
+PARAMETER top_p 0.92
+PARAMETER num_ctx 4096
+EOF
+ollama create sloptotal-deai -f Modelfile
+# Set POLISH_MODEL=sloptotal-deai in gpu_launcher.py and restart launcher!</code></pre>
+                    <p class="docs-note">Standalone Markdown copy is also available at <a href="/api/agent-bridge/CLOUD_DPO_TRAINING_GUIDE.md" target="_blank" rel="noopener"><code>/api/agent-bridge/CLOUD_DPO_TRAINING_GUIDE.md</code></a>.</p>
+                </article>
+            </div>
+
+            <!-- Chinese Docs -->
+            <div class="docs-lang" data-doc-lang="zh" hidden>
+                <article id="quickstart-zh" class="st-panel docs-article">
+                    <h2>1. 使用说明</h2>
+                    <p>SlopTotal 集成了 <strong>27 个开源 AI 检测引擎</strong>（包含针对中文学术场景优化的 <code>PaperPass v3</code>、<code>Xiaoyu</code>、<code>Chinese AI BERT</code>、<code>MPU</code> 及英文/多语言分类器与困惑度引擎），输出 0–100 校准综合分。</p>
+                    <ul>
+                        <li><strong>检测文本（<code>/</code>）</strong>：粘贴正文（建议 80 字以上）、拖拽上传 <code>.pdf</code> / <code>.docx</code> / <code>.txt</code> / <code>.md</code>，或输入网页地址直接提取检测。</li>
+                        <li><strong>分数区间参考</strong>：<code>0–30</code> 安全（很可能是人类撰写） · <code>30–45</code> 低风险 · <code>45–55</code> 疑似 AI · <code>55–80</code> 很可能是 AI · <code>80–100</code> 高度疑似 AI。</li>
+                        <li><strong>反馈自学习调权（云端 + 本地双向同步）</strong>：无论使用服务器 CPU 还是本机显卡检测，在报告页点击 <em>人类撰写</em> 或 <em>AI 生成</em> 都会将反馈同步回云端重新拟合权重，并自动热更新到你的本地显卡后端，越用越贴合你的写作领域。</li>
+                        <li><strong>改写降 AI 工作台（<code>/polish</code>）</strong>：可在报告页点击 <em>前往改写降AI →</em> 带文跳转，或从顶部 <strong>改写降AI</strong> 直接进入。系统会逐段筛查高分段落，采用高熵抗指纹参数多轮改写并严格保留最低分版本，改写完毕自动复测呈现前后分数对比。</li>
+                    </ul>
+                </article>
+
+                <article id="local-gpu-zh" class="st-panel docs-article docs-article--featured">
+                    <span class="polish-card__badge">重点 · 配备 NVIDIA 独显的台式机/工作站/笔记本推荐</span>
+                    <h2>2. 本地显卡后端部署指引</h2>
+                    <p>如果你的电脑配有 NVIDIA 独立显卡，可以把完整的 <strong>27 引擎检测（含 4 个中文学术模型与实时云端权重）</strong> 与本地 Ollama 改写大模型部署在自己电脑上。因为网页由你本机浏览器直接访问 <code>http://127.0.0.1:8090</code>，<strong>无论你在校园网、手机热点还是外地 Wi-Fi 都能秒级直连，无需与服务器在同一内网，也无需内网穿透</strong>；可实时同步云端架构与权重，闲置或手动关闭时自动释放全部显存（<strong>0 MB 显存占用</strong>）。</p>
+
+                    <h3>显存档位与推荐配置</h3>
+                    <table class="docs-table">
+                        <thead><tr><th>显卡显存</th><th>推荐搭配</th><th>参考耗时</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>12 GB 及以上</strong></td><td>CUDA 27 引擎检测 + Ollama <code>qwen2.5:14b</code> 或 <code>jialinyyzz/humanizer-GGUF</code></td><td>检测 1–2 秒 / 改写约 4 秒</td></tr>
+                            <tr><td><strong>8–10 GB</strong></td><td>CUDA 27 引擎检测 + Ollama <code>qwen2.5:7b</code>（闲置 5 分钟自动卸载）</td><td>检测约 2 秒 / 改写约 5 秒</td></tr>
+                            <tr><td><strong>6 GB</strong></td><td>Ollama <code>qwen2.5:7b</code> 跑显卡，检测可走服务器 CPU 或按需切换</td><td>改写约 5–8 秒</td></tr>
+                        </tbody>
+                    </table>
+
+                    <h3>第一步：准备目录、CUDA 环境并同步云端 27 引擎包</h3>
+                    <p>在空间充足的硬盘分区新建目录（例如 Windows 下 <code>D:\sloptotal-gpu</code>，Linux 下 <code>~/sloptotal-gpu</code>，需预留约 15 GB 存放模型），安装 Python 3.10–3.12 后拉取基础仓库，并<strong>覆盖解压云端 27 引擎与中文校准同步包</strong>（如果不执行同步，默认上游仅含 23 个英文为主的引擎，中文识别准确度会明显偏弱）：</p>
+                    <pre class="docs-code"><code>git clone https://github.com/pablocaeg/sloptotal.git sloptotal
+cd sloptotal
+# 同步云端 27 引擎架构、4 个中文核心模型及最新反馈权重：
+curl -fsSL https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz | tar -xz
+
+python -m venv venv
+# Windows 激活：venv\Scripts\activate
+# Linux 激活：  source venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cu124
+pip install -r requirements.txt</code></pre>
+                    <p>验证显卡可用：运行 <code>python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"</code>，输出 <code>True</code> 及显卡型号即成功。</p>
+
+                    <h3>第二步：安装本地改写引擎（Ollama）</h3>
+                    <p>前往 <a href="https://ollama.com" target="_blank" rel="noopener">ollama.com</a> 安装 Ollama，按显存拉取改写模型：</p>
+                    <pre class="docs-code"><code># 8–10 GB 显存推荐：
+ollama pull qwen2.5:7b
+# 12 GB+ 显存可选专用去 AI 味模型：
+ollama pull hf.co/jialinyyzz/humanizer-GGUF</code></pre>
+
+                    <h3>第三步：启动零显存待机守护端（<code>127.0.0.1:8090</code>）</h3>
+                    <p>在你的部署目录运行微型守护程序 <code>gpu_launcher.py</code>（监听 <code>http://127.0.0.1:8090</code>，平时仅占约 10 MB 内存、<strong>0 MB 显存</strong>）：</p>
+                    <ul>
+                        <li><strong>云端架构与权重自动同步</strong>：每次唤醒 <code>:8091</code> 前自动比对 <code>GET /api/sync/manifest</code>，云端有更新时自动拉取 <code>/api/sync/bundle.tar.gz</code>，并实时从 <code>/api/calibration/live</code> 同步最新权重；</li>
+                        <li><strong>反馈双向联动</strong>：你在本地显卡报告页提交的反馈会自动回流云端 <code>POST /api/feedback/external</code> 重新调权，随后触发本机 <code>POST /api/calibration/sync</code> 立即热重载生效；</li>
+                        <li><strong>按需自动唤醒与释放显存</strong>：网页发起检测/改写时自动拉起 <code>:8091</code>，闲置 10 分钟或点击 <strong>释放显存</strong> 时立即终止进程并向 Ollama 发送 <code>keep_alive: 0</code>，显存归零；</li>
+                        <li><strong>跨域放行头</strong>：所有代理路由（含 <code>/api/stream/*</code> 与 <code>/api/report/*</code>）均需返回 <code>Access-Control-Allow-Origin: https://sloptotal.mon1tr.com</code> 与 <code>Access-Control-Allow-Private-Network: true</code>；</li>
+                        <li><strong>免手动开机自启</strong>：Windows 可用 <code>pythonw.exe gpu_launcher.py</code> 添加“用户登录时启动”的计划任务（无黑框）；Linux 可注册 <code>systemctl --user</code> 服务。</li>
+                    </ul>
+
+                    <h3>第四步：在网页中连接本机显卡</h3>
+                    <ol>
+                        <li>点击本网页顶部的 <strong>算力配置</strong>；</li>
+                        <li>确认「本机显卡守护端地址」为 <code>http://127.0.0.1:8090</code>，将检测与改写设为 <strong>自动</strong> 或 <strong>仅使用本机显卡</strong> 并保存；</li>
+                        <li>Chrome/Edge 首次连接时地址栏会弹出“允许 sloptotal.mon1tr.com 访问本地网络上的设备吗？”，点击一次 <strong>允许</strong> 即可永久记住；</li>
+                        <li>看到顶栏圆点变<strong>绿</strong>即连接成功，随时可在「算力配置」弹窗内一键 <strong>唤醒显卡 / 释放显存</strong>。</li>
+                    </ol>
+
+                    <h3>常见问题排查</h3>
+                    <ul>
+                        <li><strong>提示无法连接 / 红点</strong>：浏览器直接打开 <code>http://127.0.0.1:8090/launcher/status</code> 确认守护端已启动；若开了 Clash 等代理软件，请确认 <code>127.0.0.1</code> 走直连绕过。</li>
+                        <li><strong>本地中文检测不准</strong>：确认已同步云端 <code>/api/sync/bundle.tar.gz</code>（总计 27 引擎），并使用 <code>HF_ENDPOINT=https://hf-mirror.com</code> 完成 4 个中文模型的首次下载。</li>
+                        <li><strong>国内首次下载模型慢</strong>：启动前设置环境变量 <code>HF_ENDPOINT=https://hf-mirror.com</code>。</li>
+                    </ul>
+                </article>
+
+                <article id="llm-api-zh" class="st-panel docs-article">
+                    <h2>3. 自定义 LLM API 使用说明（客户端直连）</h2>
+                    <p>如果身边没有独显设备，可以接入你自己的 OpenAI 兼容大模型 API（如 DeepSeek、硅基流动、通义千问、OpenAI 等）来进行降 AI 改写：</p>
+                    <ol>
+                        <li>点击顶部 <strong>登录 / LLM API</strong>，注册并登录你的专属账号（配置加密/隔离保存在 MySQL 数据库中）；</li>
+                        <li>填写名称备注、<strong>OpenAI 兼容 Base URL</strong>（如 <code>https://api.deepseek.com/v1</code>）、<strong>模型名</strong>（如 <code>deepseek-chat</code>）与 <strong>API Key</strong>；</li>
+                        <li>点击 <strong>客户端直连测试</strong>，直接验证你的浏览器能否连通该接口及延迟毫秒数；</li>
+                        <li>保存后在顶部 <strong>算力配置</strong> 中选择该 API 作为改写后端即可使用。</li>
+                    </ol>
+                    <p class="docs-note"><strong>路由与隐私说明</strong>：所有连通性测试和改写请求均<strong>直接由你的浏览器发往大模型服务商</strong>，不经过本站服务器中转。</p>
+                </article>
+
+                <article id="dev-api-zh" class="st-panel docs-article">
+                    <h2>4. 开发者 REST API 说明</h2>
+                    <p>与上方“用户自定义 LLM API”不同，SlopTotal 自身也对外提供标准的检测与云端同步 REST API，方便脚本、本地显卡守护端或浏览器插件调用。完整交互式文档请访问 <a href="/docs"><strong>/docs（Swagger UI）</strong></a>。</p>
+                    <pre class="docs-code"><code># 调用 27 引擎全量文本检测
+curl -X POST https://sloptotal.mon1tr.com/api/analyze \
+  -H "Content-Type: application/json" \
+  -d '{"text": "在这里填入不少于50字的待检测文本..."}'
+
+# 获取当前实时校准权重（零唤醒，含反馈学习结果）
+curl https://sloptotal.mon1tr.com/api/calibration/live
+
+# 查询云端 27 引擎架构版本并下载同步包（零唤醒）
+curl https://sloptotal.mon1tr.com/api/sync/manifest
+curl -fsSL https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz -o bundle.tar.gz</code></pre>
+                </article>
+
+                <article id="cloud-dpo-zh" class="st-panel docs-article">
+                    <span class="polish-card__badge">云端低成本微调（¥2–5）· 本机 8 GB 显存永久离线推理</span>
+                    <h2>5. 云端训练专属降 AI 模型指引（QLoRA + DPO）</h2>
+                    <p>通用对话模型（如原版 Qwen/Llama/DeepSeek）天生偏向输出低困惑度、句式工整的文本，容易触发“AI 改 AI、指纹叠加”。如果你的本机是 <strong>8 GB 显存显卡（如 RTX 5070 Laptop / RTX 4060）</strong> 且不打算长期租云端推理，最划算的方案是：<strong>在云端租 1 小时 24 GB 显卡（如 AutoDL 4090，约 ¥2–5）跑一轮 QLoRA-DPO 微调，导出约 4.7 GB 的 Q4_K_M GGUF 模型拖回本机 Ollama 永久离线推理</strong>。</p>
+
+                    <h3>成本与硬件评估一览</h3>
+                    <table class="docs-table">
+                        <thead><tr><th>阶段</th><th>所需算力与工具</th><th>耗时与费用</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>1. 自动构建偏好数据</strong>（500–1,000 对）</td><td>现有 LLM API 采样多份改写 + 本站 4 中文引擎 <code>/api/analyze</code> 自动打分（免人工标注）</td><td>约 20–40 分钟 · API ¥5–15</td></tr>
+                            <tr><td><strong>2. QLoRA-DPO 微调</strong>（<code>Qwen2.5-7B-Instruct</code>, 4-bit, <code>r=16</code>）</td><td>云端 24 GB 显卡（RTX 4090 / A10G）+ LLaMA-Factory 或 Unsloth</td><td>约 30–60 分钟 · 租金 ¥2–5</td></tr>
+                            <tr><td><strong>3. 合并并量化导出 GGUF</strong>（约 4.7 GB）</td><td>云端实例执行 <code>llama.cpp</code> 量化 <code>Q4_K_M</code> 后下载回本机</td><td>约 5 分钟 · ¥0</td></tr>
+                            <tr><td><strong>4. 本机日常离线改写</strong>（Ollama）</td><td><strong>本机 8 GB 及以上显存</strong>（RTX 5070 Laptop 推理仅占 ~5.5 GB 显存）</td><td>永久免费，离线可用</td></tr>
+                        </tbody>
+                    </table>
+
+                    <h3>第一步：用 SlopTotal 4 引擎自动构造 DPO 偏好数据集（<code>dpo_zh_deai.json</code>）</h3>
+                    <p>准备 200–300 段中文论文/报告段落，对每段采用“提炼要点 → 盲写重组”加不同温度生成 4–6 份改写稿，送入 <code>POST /api/analyze</code> 自动打分，筛选 <code>chosen &lt;= 25 分</code> 且 <code>rejected - chosen &gt;= 40 分</code>（且保留全部数字/角标）的样本对：</p>
+                    <pre class="docs-code"><code>[
+  {
+    "conversations": [
+      { "from": "system", "value": "将下面段落改写为自然、平实、非对称句式的人类学术表达，保留所有数据、专有名词与文献角标。" },
+      { "from": "human", "value": "&lt;原始高 AI 分段落&gt;" }
+    ],
+    "chosen":   { "from": "gpt", "value": "&lt;检测得分 &lt; 25 且事实完整的改写稿&gt;" },
+    "rejected": { "from": "gpt", "value": "&lt;检测得分 &gt; 75 的机器味改写稿&gt;" }
+  }
+]</code></pre>
+
+                    <h3>第二步：在云端 24 GB GPU 上运行 QLoRA-DPO（LLaMA-Factory）</h3>
+                    <pre class="docs-code"><code># 在云端 RTX 4090（Ubuntu + CUDA 12.x）上执行，国内先配 HF 镜像：
+export HF_ENDPOINT=https://hf-mirror.com
+git clone --depth 1 https://github.com/hiyouga/LLaMA-Factory.git
+cd LLaMA-Factory &amp;&amp; pip install -e ".[torch,metrics,bitsandbytes]"
+
+# 将 dpo_zh_deai.json 放入 data/ 并在 data/dataset_info.json 注册（ranking: true, formatting: sharegpt）
+# 生成训练配置 dpo_qwen7b.yaml：
+cat &lt;&lt;'EOF' &gt; dpo_qwen7b.yaml
+model_name_or_path: Qwen/Qwen2.5-7B-Instruct
+stage: dpo
+do_train: true
+finetuning_type: lora
+lora_rank: 16
+lora_alpha: 32
+lora_target: all
+quantization_bit: 4
+dataset: dpo_zh_deai
+template: qwen
+cutoff_len: 1536
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 8
+learning_rate: 5.0e-6
+num_train_epochs: 2.0
+pref_beta: 0.1
+bf16: true
+output_dir: saves/qwen2.5-7b-deai-dpo
+EOF
+
+llamafactory-cli train dpo_qwen7b.yaml</code></pre>
+
+                    <h3>第三步：合并权重、量化为 Q4_K_M GGUF 并导入本机 Ollama</h3>
+                    <pre class="docs-code"><code># 1. 在云端合并 LoRA 权重：
+llamafactory-cli export --model_name_or_path Qwen/Qwen2.5-7B-Instruct \
+  --adapter_name_or_path saves/qwen2.5-7b-deai-dpo \
+  --template qwen --finetuning_type lora --export_dir exports/qwen2.5-7b-deai
+
+# 2. 用 llama.cpp 转为 Q4_K_M GGUF（约 4.7 GB）：
+python llama.cpp/convert_hf_to_gguf.py exports/qwen2.5-7b-deai --outfile sloptotal-deai-f16.gguf
+./llama.cpp/build/bin/llama-quantize sloptotal-deai-f16.gguf sloptotal-deai-q4_k_m.gguf Q4_K_M
+
+# 3. 下载 sloptotal-deai-q4_k_m.gguf 到本机（如 RTX 5070 Laptop）并导入 Ollama：
+cat &lt;&lt;'EOF' &gt; Modelfile
+FROM ./sloptotal-deai-q4_k_m.gguf
+PARAMETER temperature 0.95
+PARAMETER top_p 0.92
+PARAMETER num_ctx 4096
+EOF
+ollama create sloptotal-deai -f Modelfile
+# 最后在本地 gpu_launcher.py 设置 POLISH_MODEL=sloptotal-deai 并重启守护进程即可！</code></pre>
+                    <p class="docs-note">本指引的独立 Markdown 版本也已托管在 <a href="/api/agent-bridge/CLOUD_DPO_TRAINING_GUIDE.md" target="_blank" rel="noopener"><code>/api/agent-bridge/CLOUD_DPO_TRAINING_GUIDE.md</code></a>，方便直接发给云端机器或本地 Agent 执行。</p>
+                </article>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+    function syncDocLang() {
+        var lang = (window.ST_I18N && window.ST_I18N.getLang()) || "en";
+        document.querySelectorAll(".docs-lang").forEach(function (el) {
+            el.hidden = el.dataset.docLang !== lang;
+        });
+        // Update sidebar anchor targets for current language
+        var suf = lang === "zh" ? "-zh" : "";
+        var map = { start: "#quickstart" + suf, gpu: "#local-gpu" + suf, llm: "#llm-api" + suf, dev: "#dev-api" + suf, dpo: "#cloud-dpo" + suf };
+        var links = document.querySelectorAll(".docs-nav__link");
+        if (links[0]) links[0].setAttribute("href", map.start);
+        if (links[1]) links[1].setAttribute("href", map.gpu);
+        if (links[2]) links[2].setAttribute("href", map.llm);
+        if (links[3]) links[3].setAttribute("href", map.dev);
+        if (links[4]) links[4].setAttribute("href", map.dpo);
+    }
+    document.addEventListener("DOMContentLoaded", function () {
+        syncDocLang();
+        document.querySelectorAll(".docs-code").forEach(function (pre) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "docs-copy-btn";
+            btn.textContent = "Copy";
+            btn.addEventListener("click", function () {
+                var code = pre.querySelector("code");
+                if (!code) return;
+                navigator.clipboard.writeText(code.textContent).then(function () {
+                    btn.textContent = "Copied ✓";
+                    setTimeout(function () { btn.textContent = "Copy"; }, 1600);
+                });
+            });
+            pre.appendChild(btn);
+        });
+    });
+    window.addEventListener("st:langchange", syncDocLang);
+})();
+</script>
+{% endblock %}

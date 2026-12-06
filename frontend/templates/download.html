@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Download: SlopTotal{% endblock %}
+{% block content %}
+<div class="band home-band">
+    <section class="measure home-hero">
+        <h1 class="display" data-i18n="download_page.title">Download the Local GPU Backend</h1>
+        <p class="home-hero__lead" data-i18n="download_page.lead">Windows / Linux · NVIDIA ≥ 8 GB VRAM · Python 3.12 · Ollama</p>
+    </section>
+
+    <div class="measure docs-content">
+        <!-- ================= English ================= -->
+        <div class="docs-lang" data-doc-lang="en">
+            <article class="st-panel docs-article docs-article--featured">
+                <span class="polish-card__badge">Starter bundle · 2026-12-06</span>
+                <h2>1. Bundle (required)</h2>
+                <table class="docs-table">
+                    <thead><tr><th>File</th><th>Size</th><th>Contents</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <td><code>SlopTotal-Local-GPU-Backend.zip</code></td>
+                            <td>29 KB</td>
+                            <td>daemon, semantic service, README (EN/ZH), start scripts, Modelfile template</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
+                    <a class="st-btn st-btn--primary" href="/static/downloads/SlopTotal-Local-GPU-Backend.zip" download>Download .zip</a>
+                    <a class="st-btn st-btn--secondary" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">Google Drive folder →</a>
+                </div>
+                <p class="docs-note">The zip alone cannot run — it contains no models and no worker environment. See section 2.</p>
+            </article>
+
+            <article class="st-panel docs-article">
+                <h2>2. What a full install needs</h2>
+                <table class="docs-table">
+                    <thead><tr><th>Component</th><th>Size</th><th>Source</th></tr></thead>
+                    <tbody>
+                        <tr><td>Worker source <code>sloptotal\</code></td><td>~0.1 GB</td><td><code>git clone</code></td></tr>
+                        <tr><td>Worker venv</td><td>~4.3 GB</td><td><code>pip install -r requirements.txt</code> (not shippable)</td></tr>
+                        <tr><td>27-engine model cache <code>models\</code></td><td>11.2 GB</td><td>Drive / HF download</td></tr>
+                        <tr><td>Rewrite model GGUF</td><td>4.4 GB</td><td>Drive → <code>models_gguf\</code></td></tr>
+                        <tr><td>Semantic model (optional)</td><td>0.45 GB</td><td>Drive → <code>models\multilingual-minilm\</code></td></tr>
+                    </tbody>
+                </table>
+                <p class="docs-note">Total ≈ 16 GB. The venv is OS- and CUDA-specific, so it is built locally rather than downloaded.</p>
+            </article>
+
+            <article class="st-panel docs-article">
+                <h2>3. Install</h2>
+                <ol>
+                    <li>Unzip to any folder, e.g. <code>D:\SlopTotal</code> (or set <code>SLOPTOTAL_HOME</code>).</li>
+                    <li><code>git clone https://github.com/pablocaeg/sloptotal.git</code> → <code>py -3.12 -m venv sloptotal\venv</code> → <code>pip install -r sloptotal\requirements.txt</code>.</li>
+                    <li>Copy the GGUF into <code>models_gguf\</code>; <code>ollama create sloptotal-deai-bilingual -f Modelfile</code>; set <code>POLISH_MODEL=sloptotal-deai-bilingual</code>.</li>
+                    <li>Set <code>HF_HOME=&lt;folder&gt;\models</code> and place the engine cache there.</li>
+                    <li>Run <code>start_launcher.ps1</code> (Linux: <code>./start_launcher.sh</code>); check <code>http://127.0.0.1:8090/launcher/status</code>.</li>
+                    <li>On this site: <em>Compute → Local GPU</em>, keep <code>http://127.0.0.1:8090</code>.</li>
+                </ol>
+                <p class="docs-note">Details: <a href="/guide#local-gpu">deployment guide →</a> · <code>README_EN.md</code> in the zip.</p>
+            </article>
+
+            <article class="st-panel docs-article">
+                <h2>4. Install from GitHub</h2>
+                <pre class="docs-code"><code>git clone git@github.com:Collazure/deai.git
+cd deai/backend
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
+                <p class="docs-note">Linux / macOS: <code>bash install.sh &amp;&amp; ./start_launcher.sh</code> ·
+                    <a href="https://github.com/Collazure/deai" target="_blank" rel="noopener">github.com/Collazure/deai</a></p>
+            </article>
+        </div>
+
+        <!-- ================= 中文 ================= -->
+        <div class="docs-lang" data-doc-lang="zh" hidden>
+            <article class="st-panel docs-article docs-article--featured">
+                <span class="polish-card__badge">启动包 · 2026-12-06</span>
+                <h2>1. 启动包（必需）</h2>
+                <table class="docs-table">
+                    <thead><tr><th>文件</th><th>大小</th><th>内容</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <td><code>SlopTotal-Local-GPU-Backend.zip</code></td>
+                            <td>29 KB</td>
+                            <td>守护端、语义服务、双语说明、启动脚本、Modelfile 模板</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
+                    <a class="st-btn st-btn--primary" href="/static/downloads/SlopTotal-Local-GPU-Backend.zip" download>下载 .zip</a>
+                    <a class="st-btn st-btn--secondary" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">Google Drive 目录 →</a>
+                </div>
+                <p class="docs-note">仅靠这个 zip 无法运行：不含模型，也不含 worker 运行环境。见第 2 节。</p>
+            </article>
+
+            <article class="st-panel docs-article">
+                <h2>2. 完整运行还需要什么</h2>
+                <table class="docs-table">
+                    <thead><tr><th>组件</th><th>大小</th><th>获取方式</th></tr></thead>
+                    <tbody>
+                        <tr><td>worker 源码 <code>sloptotal\</code></td><td>约 0.1 GB</td><td><code>git clone</code></td></tr>
+                        <tr><td>worker 虚拟环境</td><td>约 4.3 GB</td><td><code>pip install -r requirements.txt</code>（不适合打包分发）</td></tr>
+                        <tr><td>27 引擎模型缓存 <code>models\</code></td><td>11.2 GB</td><td>Drive / HF 下载</td></tr>
+                        <tr><td>改写模型 GGUF</td><td>4.4 GB</td><td>Drive → <code>models_gguf\</code></td></tr>
+                        <tr><td>语义模型（可选）</td><td>0.45 GB</td><td>Drive → <code>models\multilingual-minilm\</code></td></tr>
+                    </tbody>
+                </table>
+                <p class="docs-note">合计约 16 GB。虚拟环境与本机操作系统、CUDA 绑定，需本地创建，不能直接下载。</p>
+            </article>
+
+            <article class="st-panel docs-article">
+                <h2>3. 安装</h2>
+                <ol>
+                    <li>解压到任意目录，如 <code>D:\SlopTotal</code>（也可设置 <code>SLOPTOTAL_HOME</code>）。</li>
+                    <li><code>git clone https://github.com/pablocaeg/sloptotal.git</code> → <code>py -3.12 -m venv sloptotal\venv</code> → <code>pip install -r sloptotal\requirements.txt</code>。</li>
+                    <li>GGUF 放入 <code>models_gguf\</code>；<code>ollama create sloptotal-deai-bilingual -f Modelfile</code>；设置 <code>POLISH_MODEL=sloptotal-deai-bilingual</code>。</li>
+                    <li>设置 <code>HF_HOME=&lt;目录&gt;\models</code>，把引擎模型缓存放进去。</li>
+                    <li>运行 <code>start_launcher.ps1</code>（Linux：<code>./start_launcher.sh</code>）；检查 <code>http://127.0.0.1:8090/launcher/status</code>。</li>
+                    <li>在本站：<em>算力配置 → 本地 GPU</em>，地址保持 <code>http://127.0.0.1:8090</code>。</li>
+                </ol>
+                <p class="docs-note">详细步骤：<a href="/guide#local-gpu-zh">部署指引 →</a> · 压缩包内 <code>README_ZH.md</code>。</p>
+            </article>
+
+            <article class="st-panel docs-article">
+                <h2>4. 通过 GitHub 安装</h2>
+                <pre class="docs-code"><code>git clone git@github.com:Collazure/deai.git
+cd deai/backend
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
+                <p class="docs-note">Linux / macOS：<code>bash install.sh &amp;&amp; ./start_launcher.sh</code> ·
+                    <a href="https://github.com/Collazure/deai" target="_blank" rel="noopener">github.com/Collazure/deai</a></p>
+            </article>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+    function syncDocLang() {
+        var lang = (window.ST_I18N && window.ST_I18N.getLang()) || "en";
+        document.querySelectorAll(".docs-lang").forEach(function (el) {
+            el.hidden = el.dataset.docLang !== lang;
+        });
+    }
+    document.addEventListener("DOMContentLoaded", syncDocLang);
+    window.addEventListener("st:langchange", syncDocLang);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Polish Studio: SlopTotal{% endblock %}
+{% block content %}
+<div class="band home-band">
+    <section class="measure home-hero">
+        <h1 class="display" data-i18n="polish_page.title">Polish &amp; De-AI Studio</h1>
+        <p class="home-hero__lead" data-i18n="polish_page.lead">Rewrite high-AI paragraphs via your Local GPU or browser-routed custom LLM API, then automatically re-verify the score.</p>
+    </section>
+
+    <div class="measure polish-studio">
+        <div class="polish-studio__bar">
+            <div class="st-inline-row" style="gap:14px">
+                <span><strong data-i18n="polish_page.rewrite_via">Rewrite via:</strong> <span id="studio-polish-backend">—</span></span>
+                <span><strong data-i18n="polish_page.recheck_via">Re-check via:</strong> <span id="studio-detect-backend">—</span></span>
+            </div>
+            <div class="st-inline-row">
+                <button type="button" class="st-btn st-btn--secondary" id="studio-config-compute" style="padding:5px 12px;font-size:13px;min-height:auto" data-i18n="polish_page.change_compute">Change Compute</button>
+                <button type="button" class="st-btn st-btn--ghost" id="studio-manage-apis" style="padding:5px 12px;font-size:13px;min-height:auto" data-i18n="polish_page.manage_apis">Manage LLM APIs</button>
+            </div>
+        </div>
+
+        <div id="polish-notice" class="st-notice st-notice--warn" hidden>
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M10 9v4.5M10 6.25v.01"/></svg>
+            <div id="polish-notice-text"></div>
+        </div>
+
+        <div id="polish-progress" class="st-prog" hidden>
+            <div class="st-prog__track"><div class="st-prog__bar" id="polish-progress-bar"></div></div>
+            <div class="st-prog__label">
+                <span id="polish-progress-msg">Starting…</span>
+                <span id="polish-progress-pct">0%</span>
+            </div>
+        </div>
+
+        <div class="polish-studio__grid">
+            <div class="polish-pane">
+                <div class="polish-pane__head">
+                    <h2 data-i18n="polish_page.source_head">Original Text</h2>
+                    <span class="polish-score-pill" id="polish-before-pill" hidden></span>
+                </div>
+                <textarea id="polish-input" class="polish-textarea" placeholder="Paste text to polish, or jump here from a detection report…" data-i18n-placeholder="polish_page.placeholder"></textarea>
+                <div id="polish-length-hint" class="st-inline-row" style="justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin:6px 0 0;font-size:12.5px;color:var(--text-muted);line-height:1.5">
+                    <span id="polish-length-count"></span>
+                    <span id="polish-length-reco" aria-live="polite"></span>
+                </div>
+                <div class="st-inline-row" style="flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0 0;font-size:13px;color:var(--text-muted)">
+                    <label for="polish-strength-range" data-i18n="polish_page.strength">Constraint strength:</label>
+                    <div class="st-inline-row" id="polish-strength-presets" style="gap:6px">
+                        <button type="button" class="st-btn st-btn--ghost" data-strength="0.2" style="padding:3px 10px;font-size:12px;min-height:auto" data-i18n="polish_page.strength_safe">Safe</button>
+                        <button type="button" class="st-btn st-btn--ghost" data-strength="0.55" style="padding:3px 10px;font-size:12px;min-height:auto" data-i18n="polish_page.strength_balanced">Balanced</button>
+                        <button type="button" class="st-btn st-btn--ghost" data-strength="0.85" style="padding:3px 10px;font-size:12px;min-height:auto" data-i18n="polish_page.strength_strong">Strong</button>
+                    </div>
+                    <input type="range" id="polish-strength-range" min="0" max="1" step="0.05" value="0.55" style="width:150px;vertical-align:middle">
+                    <input type="number" id="polish-strength-num" min="0" max="1" step="0.05" value="0.55" class="st-select" style="width:72px;padding:4px 8px">
+                    <span id="polish-strength-label" style="font-size:12.5px"></span>
+                </div>
+                <div class="st-inline-row" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+                    <div class="st-inline-row" style="flex-wrap:wrap;gap:10px">
+                        <label for="polish-threshold" style="font-size:13px;color:var(--text-muted)" data-i18n="polish_page.threshold">Flag threshold:</label>
+                        <select id="polish-threshold" class="st-select" style="padding:4px 24px 4px 10px">
+                            <option value="35">35</option>
+                            <option value="40" selected>40</option>
+                            <option value="50">50</option>
+                        </select>
+                        <label for="polish-register" style="font-size:13px;color:var(--text-muted)" data-i18n="polish_page.register">Style:</label>
+                        <select id="polish-register" class="st-select" style="padding:4px 24px 4px 10px">
+                            <option value="auto" selected data-i18n="polish_page.reg_auto">Auto</option>
+                            <option value="academic" data-i18n="polish_page.reg_academic">Academic</option>
+                            <option value="plain" data-i18n="polish_page.reg_plain">Plain Natural</option>
+                        </select>
+                        <label class="st-check-row" style="font-size:13px">
+                            <input type="checkbox" id="polish-auto-recheck" checked>
+                            <span data-i18n="polish_page.auto_recheck">Auto re-check score</span>
+                        </label>
+                    </div>
+                    <button type="button" id="polish-run-btn" class="st-btn st-btn--primary" data-i18n="polish_page.start">Start Polish</button>
+                    <button type="button" id="polish-stop-btn" class="st-btn st-btn--primary" disabled>Stop</button>
+                </div>
+                <div class="st-inline-row" style="flex-wrap:wrap;gap:12px;margin-top:6px;padding-top:8px;border-top:1px solid var(--border-subtle, rgba(0,0,0,0.08));font-size:12.5px;color:var(--text-muted)">
+                    <label class="st-check-row" title="Passes enable_thinking:false / thinking:disabled / /no_think to Qwen, GLM & DeepSeek APIs for faster, lower-AI rewrites">
+                        <input type="checkbox" id="polish-no-think" checked>
+                        <span data-i18n="polish_page.no_think">Disable Thinking (Qwen/GLM/DeepSeek)</span>
+                    </label>
+                    <label class="st-check-row" title="Generates 2 distinct faithful candidates in parallel per round and picks the lowest validated AI score">
+                        <input type="checkbox" id="polish-parallel" checked>
+                        <span data-i18n="polish_page.parallel">Parallel Best-of-2</span>
+                    </label>
+                    <label class="st-check-row" title="Uses ZH↔EN cross-lingual pivot paraphrasing in Round 2 for stubborn high-AI paragraphs">
+                        <input type="checkbox" id="polish-pivot" checked>
+                        <span data-i18n="polish_page.pivot">Pivot Back-Translation (R2)</span>
+                    </label>
+                    <label class="st-check-row" id="polish-cross-model-wrap" hidden title="Switches to a second saved LLM API from a different model family in Round 2 to break single-model fingerprints">
+                        <input type="checkbox" id="polish-cross-model">
+                        <span data-i18n="polish_page.cross_model">Cross-Model Assist (R2)</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="polish-pane">
+                <div class="polish-pane__head">
+                    <h2 data-i18n="polish_page.result_head">Polished Result</h2>
+                    <span class="polish-score-pill is-improved" id="polish-after-pill" hidden></span>
+                </div>
+                <textarea id="polish-output" class="polish-textarea" readonly placeholder="Polished text will appear here…" data-i18n-placeholder="polish_page.out_placeholder"></textarea>
+                <div class="st-inline-row" style="justify-content:flex-end">
+                    <button type="button" id="polish-copy-btn" class="st-btn st-btn--secondary" disabled data-i18n="polish.copy">Copy polished text</button>
+                    <button type="button" id="polish-recheck-page-btn" class="st-btn st-btn--ghost" disabled data-i18n="polish_page.open_full_report">Open full 27-engine report →</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="polish-para-list" class="polish-para-list" hidden></div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/polish.js"></script>{% endblock %}
