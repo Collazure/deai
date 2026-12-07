@@ -231,9 +231,36 @@
                 + localLauncherState.polish_model + spec;
         }
 
-        if (stEl && localLauncherState && localLauncherState.work_dir) {
-            stEl.textContent += (lang === "zh" ? " · 后端目录：" : " · Backend folder: ")
-                + localLauncherState.work_dir;
+        // Backend folder: auto-detected by the launcher (/launcher/status.work_dir).
+        // The browser cannot choose a filesystem path; change it with SLOPTOTAL_HOME.
+        var wdEl = document.getElementById("local-work-dir");
+        if (!wdEl) {
+            var gpuSec = document.getElementById("local-gpu-section");
+            if (gpuSec) {
+                wdEl = document.createElement("p");
+                wdEl.className = "docs-note";
+                wdEl.id = "local-work-dir";
+                wdEl.style.margin = "6px 0 0";
+                gpuSec.appendChild(wdEl);
+            }
+        }
+        if (wdEl) {
+            if (localLauncherState && localLauncherState.work_dir) {
+                wdEl.textContent = (lang === "zh" ? "后端目录（自动探测）：" : "Backend folder (auto-detected): ")
+                    + localLauncherState.work_dir;
+                var hint = document.createElement("span");
+                hint.className = "docs-note";
+                hint.style.display = "block";
+                hint.style.marginTop = "2px";
+                hint.textContent = lang === "zh"
+                    ? "修改目录：设置环境变量 SLOPTOTAL_HOME 后重启守护端。"
+                    : "To change it, set the SLOPTOTAL_HOME environment variable and restart the launcher.";
+                wdEl.appendChild(hint);
+            } else {
+                wdEl.textContent = lang === "zh"
+                    ? "后端目录：未连接守护端（启动 gpu_launcher.py 后自动识别）"
+                    : "Backend folder: launcher offline (auto-detected once gpu_launcher.py runs)";
+            }
         }
 
         if (pwrBtn) {
