@@ -1314,6 +1314,15 @@ def _polish_text(
     run_total: int = 1,
 ) -> dict:
     t0 = time.monotonic()
+    _polish_progress["detail"] = {
+        "run": run_index,
+        "runs": run_total,
+        "round": 0,
+        "max_rounds": 0,
+        "chunk": 0,
+        "chunks": 0,
+    }
+    _log_polish(f"run {run_index}/{run_total} started")
     profile = _strength_profile(strength)
     profile["style_surgery"] = bool(style_surgery)
     if sentence_level:
@@ -1753,8 +1762,8 @@ class LauncherHandler(BaseHTTPRequestHandler):
                             result = attempt
                         if attempt.get("cancelled") or _polish_cancel.is_set():
                             break
-                        if attempt.get("after_score") is not None and attempt["after_score"] <= 15.0:
-                            break  # already excellent; no need for more runs
+                        if attempt.get("after_score") is not None and attempt["after_score"] <= 25.0:
+                            break  # already good; no need for more runs
                 finally:
                     _polish_active = False
                     _polish_progress.pop("detail", None)
