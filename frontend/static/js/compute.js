@@ -417,7 +417,31 @@
     };
 
     // ---- DOM Wiring ----
+    // Fallback: if a cached page still has the old Account dialog markup without the
+    // Local GPU section, inject it so the setting is always reachable.
+    function ensureLocalGpuSection() {
+        var dlg = document.getElementById("account-dialog");
+        if (!dlg || document.getElementById("local-gpu-section")) return;
+        var body = dlg.querySelector(".st-dialog__body");
+        if (!body) return;
+        var zh = (window.ST_I18N && window.ST_I18N.getLang() === "zh");
+        var sec = document.createElement("section");
+        sec.className = "st-form-group";
+        sec.id = "local-gpu-section";
+        sec.innerHTML =
+            '<h2 class="st-subhead" id="local-gpu-heading">' + (zh ? "本地 GPU 后端" : "Local GPU backend") + "</h2>" +
+            '<label for="pref-local-url">' + (zh ? "本机显卡守护端地址" : "Local GPU Launcher Address") + "</label>" +
+            '<div class="st-inline-row">' +
+            '<input id="pref-local-url" type="url" class="st-input" placeholder="http://127.0.0.1:8090" value="http://127.0.0.1:8090">' +
+            '<button type="button" id="gpu-power-btn" class="st-btn st-btn--secondary" hidden>' + (zh ? "唤醒显卡" : "Wake GPU") + "</button>" +
+            '<button type="button" id="local-url-save-btn" class="st-btn st-btn--secondary">' + (zh ? "保存地址" : "Save address") + "</button>" +
+            "</div>" +
+            '<p class="st-dialog__status" id="compute-live-status"></p>';
+        body.insertBefore(sec, body.firstChild);
+    }
+
     document.addEventListener("DOMContentLoaded", function () {
+        ensureLocalGpuSection();
         saveLocalPrefs();
         updateHeaderIndicators();
         refreshAuth();
