@@ -28,6 +28,25 @@
 安装目录可任意选择（`D:\...`、`E:\...`、`/opt/...` 均可），程序按自身所在路径自动定位；
 也可用环境变量 `SLOPTOTAL_HOME` 显式指定。
 
+### 指定后端目录（SLOPTOTAL_HOME）
+
+默认按 `gpu_launcher.py` 所在目录定位。想固定在别处时，在**启动守护端之前**设置：
+
+```powershell
+# Windows（当前用户，永久）
+[Environment]::SetEnvironmentVariable("SLOPTOTAL_HOME", "E:\SlopTotal", "User")
+# 重新登录或重开终端后生效，再运行 start_launcher.ps1
+```
+
+```bash
+# Linux / macOS
+export SLOPTOTAL_HOME=/opt/sloptotal     # 写入 ~/.bashrc 或 ~/.zshrc
+./start_launcher.sh
+```
+
+该目录下需包含 `gpu_launcher.py`、`models\`、`models_gguf\`、`sloptotal\`、`feedback\`。
+网页 Account 弹窗会显示守护端探测到的目录（只读；未设置时即脚本所在目录）。
+
 ## 二、环境要求
 
 | 项目 | 要求 |

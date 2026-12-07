@@ -31,6 +31,27 @@ VRAM after 10 minutes of inactivity.
 Any install path works (`D:\...`, `E:\...`, `/opt/...`); the daemon resolves paths
 relative to its own location. Override with the `SLOPTOTAL_HOME` environment variable.
 
+### Custom backend folder (SLOPTOTAL_HOME)
+
+By default the daemon uses the folder containing `gpu_launcher.py`. To pin another folder,
+set the variable **before** starting the daemon:
+
+```powershell
+# Windows (current user, persistent)
+[Environment]::SetEnvironmentVariable("SLOPTOTAL_HOME", "E:\SlopTotal", "User")
+# sign out / reopen the terminal, then run start_launcher.ps1
+```
+
+```bash
+# Linux / macOS
+export SLOPTOTAL_HOME=/opt/sloptotal     # add to ~/.bashrc or ~/.zshrc
+./start_launcher.sh
+```
+
+That folder must contain `gpu_launcher.py`, `models\`, `models_gguf\`, `sloptotal\`, `feedback\`.
+The Account dialog in the web UI shows the detected folder (read-only; the script folder when
+the variable is unset).
+
 ## 2. Requirements
 
 | Item | Requirement |

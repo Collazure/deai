@@ -34,6 +34,7 @@
                     <span class="polish-card__badge">Recommended for NVIDIA GPU Nodes (Desktops / Workstations / Laptops)</span>
                     <h2>2. Local GPU Backend Deployment Guide</h2>
                     <p>If your computer has an NVIDIA GPU, you can run the full <strong>27-engine</strong> detector (including all 4 Chinese academic models + live cloud-calibrated weights) and local Ollama rewriter directly on your own graphics card. Because your browser connects to <code>http://127.0.0.1:8090</code> locally, <strong>it works from any network (campus Wi-Fi, hotspot, home) without VPN or port forwarding</strong>, stays automatically synced with cloud architecture &amp; weights, and sleeps at <strong>0 MB VRAM</strong> when idle.</p>
+                    <p class="docs-note"><strong>Install folder:</strong> the launcher auto-detects the folder containing <code>gpu_launcher.py</code>. To pin another folder, set <code>SLOPTOTAL_HOME</code> <em>before</em> starting: Windows <code>[Environment]::SetEnvironmentVariable("SLOPTOTAL_HOME","E:\SlopTotal","User")</code>, Linux <code>export SLOPTOTAL_HOME=/opt/sloptotal</code>. The Account dialog shows the detected folder.</p>
 
                     <h3>Hardware Recommendations</h3>
                     <table class="docs-table">
@@ -218,6 +219,7 @@ ollama create sloptotal-deai -f Modelfile
                     <span class="polish-card__badge">重点 · 配备 NVIDIA 独显的台式机/工作站/笔记本推荐</span>
                     <h2>2. 本地显卡后端部署指引</h2>
                     <p>如果你的电脑配有 NVIDIA 独立显卡，可以把完整的 <strong>27 引擎检测（含 4 个中文学术模型与实时云端权重）</strong> 与本地 Ollama 改写大模型部署在自己电脑上。因为网页由你本机浏览器直接访问 <code>http://127.0.0.1:8090</code>，<strong>无论你在校园网、手机热点还是外地 Wi-Fi 都能秒级直连，无需与服务器在同一内网，也无需内网穿透</strong>；可实时同步云端架构与权重，闲置或手动关闭时自动释放全部显存（<strong>0 MB 显存占用</strong>）。</p>
+                    <p class="docs-note"><strong>安装目录：</strong>守护端默认按 <code>gpu_launcher.py</code> 所在目录定位；要固定到其他目录，请在启动前设置 <code>SLOPTOTAL_HOME</code>：Windows 用 <code>[Environment]::SetEnvironmentVariable("SLOPTOTAL_HOME","E:\SlopTotal","User")</code>，Linux 用 <code>export SLOPTOTAL_HOME=/opt/sloptotal</code>。网页 Account 弹窗会显示探测到的目录。</p>
 
                     <h3>显存档位与推荐配置</h3>
                     <table class="docs-table">

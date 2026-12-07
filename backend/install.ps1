@@ -130,6 +130,7 @@ if (-not $SkipModel) {
 
 # ---------- 4. summary ----------
 Say ""
+Say "backend folder: $Root (auto-detected; override with SLOPTOTAL_HOME before start)"
 Say "next steps:"
 Say "  1) 27-engine model cache: put it in $Root\models  (set HF_HOME to that folder)"
 Say "     install: [Environment]::SetEnvironmentVariable('HF_HOME', '$Root\models', 'User')"

@@ -49,7 +49,7 @@
             <article class="st-panel docs-article">
                 <h2>3. Install</h2>
                 <ol>
-                    <li>Unzip to any folder, e.g. <code>D:\SlopTotal</code> (or set <code>SLOPTOTAL_HOME</code>).</li>
+                    <li>Unzip to any folder, e.g. <code>D:\SlopTotal</code>. The launcher auto-detects its folder; to pin another one set <code>[Environment]::SetEnvironmentVariable("SLOPTOTAL_HOME","E:\SlopTotal","User")</code> before starting.</li>
                     <li><code>git clone https://github.com/pablocaeg/sloptotal.git</code> → <code>py -3.12 -m venv sloptotal\venv</code> → <code>pip install -r sloptotal\requirements.txt</code>.</li>
                     <li>Copy the GGUF into <code>models_gguf\</code>; <code>ollama create sloptotal-deai-bilingual -f Modelfile</code>; set <code>POLISH_MODEL=sloptotal-deai-bilingual</code>.</li>
                     <li>Set <code>HF_HOME=&lt;folder&gt;\models</code> and place the engine cache there.</li>
@@ -111,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
             <article class="st-panel docs-article">
                 <h2>3. 安装</h2>
                 <ol>
-                    <li>解压到任意目录，如 <code>D:\SlopTotal</code>（也可设置 <code>SLOPTOTAL_HOME</code>）。</li>
+                    <li>解压到任意目录，如 <code>D:\SlopTotal</code>。守护端按自身位置自动定位；要固定到其他目录，启动前设置 <code>[Environment]::SetEnvironmentVariable("SLOPTOTAL_HOME","E:\SlopTotal","User")</code>。</li>
                     <li><code>git clone https://github.com/pablocaeg/sloptotal.git</code> → <code>py -3.12 -m venv sloptotal\venv</code> → <code>pip install -r sloptotal\requirements.txt</code>。</li>
                     <li>GGUF 放入 <code>models_gguf\</code>；<code>ollama create sloptotal-deai-bilingual -f Modelfile</code>；设置 <code>POLISH_MODEL=sloptotal-deai-bilingual</code>。</li>
                     <li>设置 <code>HF_HOME=&lt;目录&gt;\models</code>，把引擎模型缓存放进去。</li>
