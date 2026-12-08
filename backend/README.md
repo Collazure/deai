@@ -46,6 +46,19 @@ No sudo: Ollama is downloaded into `<root>/ollama` when it is not in `PATH`, Pyt
 from `PATH` or `uv`, and `--service` installs a `systemd --user` unit. Needs an NVIDIA driver with
 CUDA 12.8 support (≥ 570), `git`, `curl`, `zstd`.
 
+### Linux one-click bundle / 一键懒人包
+
+`SlopTotal-Portable-Linux-<version>.tar.zst` (~25 GB unpacked) contains everything: a relocatable
+Python 3.12 with the pinned packages (`python/`), the `local-gpu` worker (`sloptotal/`), the 16 HF
+engine repos + semantic model (`models/`), Ollama (`ollama/`) and the pre-imported rewrite model
+(`ollama-models/`). Users run `./start.sh --service`; paths in `launcher.env` are regenerated on
+every start, so the folder can be moved.
+
+Build it on any x86_64 Linux host with fast internet (no GPU needed):
+`bash portable-linux/build.sh <workdir> <SlopTotal-Backend-Ubuntu-*.tar.gz> <worker-src.tar.gz> <hub-inventory.json> <version>`
+— the worker source is a `git archive` of the `local-gpu` branch, the inventory lists the exact
+HF revisions/files of a working `models/hub` cache.
+
 ## Runtime environment variables / 运行时环境变量
 
 | Variable | Default | Meaning |
