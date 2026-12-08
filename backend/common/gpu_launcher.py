@@ -95,6 +95,13 @@ WORKER_READY_TIMEOUT_SEC = 600
 # after a cold start or while the 7B rewriter still holds VRAM.
 WORKER_ANALYZE_TIMEOUT_SEC = 120
 DOC_ANALYZE_TIMEOUT_SEC = 600
+# Where /api/polish scores candidates. "local" = the 27-engine worker on :8091
+# (loads ~12 GB of detectors); "server" = the site's /api/polish-score, used when
+# the user picked "Server CPU Only" detection so only the rewrite model (Ollama)
+# touches this machine's GPU. Set per job from the request's detect_backend.
+SCORE_SERVER_URL = os.getenv("SLOPTOTAL_SCORE_SERVER", "https://sloptotal.mon1tr.com").rstrip("/")
+SERVER_SCORE_TIMEOUT_SEC = 300
+_score_backend = "local"
 
 PROXY_PREFIXES = (
     "/api/web/analyze",
@@ -106,6 +113,7 @@ PROXY_PREFIXES = (
     "/api/queue/",
     "/api/quick-score",
     "/api/paragraph-score",
+    "/api/polish-score",
     "/health",
 )
 
@@ -610,7 +618,34 @@ def _score_via_worker(
     text's language, which is 5-10x faster than a full analysis and keeps
     throwaway rewrite candidates out of SQLite.
     """
+    if _score_backend == "server":
+        return _score_via_server(text)
     return _post_worker_json("/api/polish-score", text, timeout)
+
+
+def _score_via_server(text: str) -> dict:
+    """Score on the site's server CPU (wakes its container on demand)."""
+    req = urllib.request.Request(
+        SCORE_SERVER_URL + "/api/polish-score",
+        data=json.dumps({"text": text}).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "SlopTotal-Launcher/2026.12.08",
+        },
+    )
+    last: Exception | None = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=SERVER_SCORE_TIMEOUT_SEC) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            last = exc
+            if exc.code not in (429, 502, 503, 504):
+                raise
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last = exc
+        time.sleep(3 * (attempt + 1))
+    raise RuntimeError(f"server scoring failed: {last}")
 
 
 def _document_score(text: str) -> float:
@@ -625,6 +660,8 @@ def _document_score(text: str) -> float:
     try:
         rep = _score_via_worker(text, timeout=DOC_ANALYZE_TIMEOUT_SEC)
     except Exception as exc:
+        if _score_backend == "server":
+            raise
         _log_polish(f"fast document score failed ({exc}); falling back to full analyze")
         rep = _analyze_via_worker(text, timeout=DOC_ANALYZE_TIMEOUT_SEC)
     return float(rep.get("overall_score", 0.0))
@@ -662,11 +699,14 @@ def _call_ollama_chat(
     keep_alive: str,
     num_predict: int = 512,
     num_ctx: int = 2048,
+    system: str | None = None,
 ) -> str:
+    messages = [{"role": "system", "content": system}] if system else []
+    messages.append({"role": "user", "content": prompt})
     body = json.dumps(
         {
             "model": _select_polish_model(),
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": messages,
             "stream": False,
             "keep_alive": keep_alive,
             "options": {
@@ -997,12 +1037,27 @@ def _passes_fidelity_check(original: str, candidate: str, anchors: list[str]) ->
     return True
 
 
+_TRAIN_SYSTEM_PROMPT = "将下面段落改写为自然、平实、非对称句式的人类学术表达，保留所有数据、专有名词与文献角标。"
+
+
 def _direct_rewrite_ollama(
     paragraph: str,
     temperature: float,
     keep_alive: str,
     strength: float = 0.55,
+    training_format: bool = False,
 ) -> str:
+    if training_format and "[[" not in paragraph:
+        # The DPO pairs were built as system=_TRAIN_SYSTEM_PROMPT, user=<raw
+        # paragraph>; this is the distribution the fine-tune actually saw.
+        return _call_ollama_chat(
+            paragraph,
+            temperature=round(max(0.55, min(1.00, temperature)), 2),
+            keep_alive=keep_alive,
+            num_predict=1536,
+            num_ctx=4096,
+            system=_TRAIN_SYSTEM_PROMPT,
+        )
     # No few-shot sample paragraph here either: see _redraft_from_bullets_ollama.
     if strength <= 0.35:
         strength_note = "改写幅度保持克制：尽量保留原句结构与用词，只做必要调整。\n"
@@ -1309,8 +1364,20 @@ def _style_surgery(text: str) -> str | None:
     return out if _style_gate(text, out) else None
 
 
-def _rewrite_chunk(chunk: str, keep_alive: str, profile: dict) -> tuple[str, bool]:
-    """Best-of-N chunk rewrite; returns (text, changed).
+def _rewrite_chunk(
+    chunk: str,
+    keep_alive: str,
+    profile: dict,
+    in_context=None,
+    base_score: float | None = None,
+) -> tuple[str, bool, float | None]:
+    """Best-of-N chunk rewrite; returns (text, changed, score).
+
+    With in_context (candidate chunk -> full document text) and base_score
+    (score of the document with the chunk unchanged), each candidate is scored
+    inside the whole document and only kept if it beats base_score. Isolated
+    chunk scores are weak-signal and routinely pick candidates that make the
+    document as a whole look *more* AI-written.
 
     The rewriter is driven without placeholders: Qwen2.5 tends to drop or
     hallucinate [[Pn]] tokens it was never trained on. Fact safety is enforced
@@ -1325,6 +1392,7 @@ def _rewrite_chunk(chunk: str, keep_alive: str, profile: dict) -> tuple[str, boo
                 temperature,
                 keep_alive=keep_alive,
                 strength=profile["strength"],
+                training_format=(attempt % 2 == 0),
             )
         except Exception:
             continue
@@ -1338,17 +1406,24 @@ def _rewrite_chunk(chunk: str, keep_alive: str, profile: dict) -> tuple[str, boo
             if polished and _passes_chunk_check(chunk, polished, profile):
                 candidate = polished
         try:
-            score = float(_score_via_worker(candidate).get("overall_score", 100.0))
+            if in_context is not None:
+                score = _document_score(in_context(candidate))
+            else:
+                score = float(_score_via_worker(candidate).get("overall_score", 100.0))
         except Exception:
             continue
+        if base_score is not None and score >= base_score:
+            continue  # makes the document worse in context
         if best_score is None or score < best_score:
             best_score = score
             best_text = candidate
-        if best_score is not None and best_score < 25.0:
+        if best_score is not None and (
+            best_score < 25.0 or (base_score is not None and best_score <= base_score - 8.0)
+        ):
             break  # good enough; stop burning attempts
     if best_text:
-        return best_text, True
-    return chunk, False
+        return best_text, True, best_score
+    return chunk, False, base_score
 
 
 def _passes_paragraph_check(original: str, candidate: str, profile: dict) -> bool:
@@ -1404,7 +1479,8 @@ def _polish_text(
         )
     cancelled = False
     _report_polish("Starting detector", 5)
-    if not ensure_worker_ready():
+    # Server CPU Only: never start the local 27-engine worker; only Ollama runs here.
+    if _score_backend == "local" and not ensure_worker_ready():
         raise RuntimeError("SlopTotal worker failed to become ready")
     if not _ensure_ollama_running():
         raise RuntimeError("Ollama service is not available on 127.0.0.1:11434")
@@ -1478,25 +1554,28 @@ def _polish_text(
     rewritten_paragraphs = 0
     rewritten_chunks = 0
     total_chunks = 0
-    out_parts: list[str] = []
+    # Candidates are judged in document context. A paragraph scored on its own is
+    # a short, weak-signal text that almost always "improves", while the same
+    # sentences pushed the whole document from 60.5 to 92.4 (2026-12-08). So the
+    # working document only changes when the full-document score actually drops,
+    # which also makes the final score monotone (never worse than the original).
+    doc_parts = list(parts)
+    doc_score = before_score
 
     work_total = len(para_meta)
     work_done = 0
     for idx, part in enumerate(parts):
         if idx not in para_meta:
-            out_parts.append(part)
             continue
 
         stripped = part.strip()
         if _polish_cancel.is_set() or (
             time_budget and (time.monotonic() - t0) > time_budget
         ):
-            out_parts.extend(parts[idx:])
             cancelled = True
             break
         init_score, init_raw = para_meta[idx]
         if init_score < threshold:
-            out_parts.append(part)
             continue
 
         # Keep structural labels ("摘要：", "关键词：", ...) out of the rewrite and
@@ -1505,26 +1584,30 @@ def _polish_text(
         label = label_match.group(1) if label_match else ""
         body = stripped[len(label) :].strip() if label else stripped
         if len(body) < 50:
-            out_parts.append(part)
             work_done += 1
             continue
+        leading = part[: len(part) - len(part.lstrip())]
+        trailing = part[len(part.rstrip()) :]
 
         _report_polish("Rewriting paragraphs", 35 + int(50 * work_done / max(1, work_total)), work_done, work_total)
 
         # Sentence-sized chunks are far more reliable than asking a 7B model to
         # rewrite a whole 400-char paragraph in one shot.
         # Greedy multi-round descent: feed the paragraph's current best text
-        # through another rewrite round and keep the lowest-scoring body.
+        # through another rewrite round and keep the lowest in-context score.
         max_rounds = (
             max(1, min(3, int(paragraph_rounds)))
             if paragraph_rounds
             else (2 if profile["strength"] >= 0.70 else 1)
         )
-        best_candidate = None
-        best_score = init_score
-        changed_any = False
+        best_part = None
+        best_body = None
+        best_doc = doc_score
         current = body
+        current_score = doc_score
         for _round in range(max_rounds):
+            if _polish_cancel.is_set():
+                break
             chunks = _split_into_chunks(current, 30, 80) if sentence_level else _split_into_chunks(current)
             total_chunks += len(chunks)
             new_chunks: list[str] = []
@@ -1538,9 +1621,19 @@ def _polish_text(
                     "chunk": chunk_idx + 1,
                     "chunks": len(chunks),
                 }
-                new_chunk, chunk_changed = _rewrite_chunk(
-                    chunk, keep_alive=keep_alive, profile=profile
+                def _in_context(cand, _done=list(new_chunks), _rest="".join(chunks[chunk_idx + 1 :])):
+                    para = f"{leading}{label}{''.join(_done)}{cand}{_rest}{trailing}"
+                    return "".join(doc_parts[:idx] + [para] + doc_parts[idx + 1 :])
+
+                new_chunk, chunk_changed, chunk_score = _rewrite_chunk(
+                    chunk,
+                    keep_alive=keep_alive,
+                    profile=profile,
+                    in_context=_in_context,
+                    base_score=current_score,
                 )
+                if chunk_changed and chunk_score is not None:
+                    current_score = chunk_score
                 new_chunks.append(new_chunk)
                 if chunk_changed:
                     rewritten_chunks += 1
@@ -1552,64 +1645,44 @@ def _polish_text(
                 break
             if not _passes_semantic(body, candidate_body):
                 break
+            new_part = f"{leading}{label}{candidate_body}{trailing}"
+            trial = doc_parts[:idx] + [new_part] + doc_parts[idx + 1 :]
             try:
-                para_score = float(
-                    _score_via_worker(candidate_body).get("overall_score", init_score)
-                )
-            except Exception:
-                para_score = init_score + 100.0
-            changed_any = True
-            if para_score < best_score:
-                best_score = para_score
-                best_candidate = candidate_body
-            if best_score < 25.0:
+                trial_score = _document_score("".join(trial))
+            except Exception as exc:
+                _log_polish(f"in-context score failed ({exc}); candidate dropped")
                 break
-            current = best_candidate if best_candidate else candidate_body
+            _log_polish(
+                f"para {idx} round {_round + 1}: doc {doc_score:.1f} -> {trial_score:.1f} "
+                f"(para alone before {init_score:.1f})"
+            )
+            if trial_score < best_doc:
+                best_doc = trial_score
+                best_part = new_part
+                best_body = candidate_body
+            if best_doc < 25.0:
+                break
+            current = best_body if best_body else candidate_body
+            current_score = best_doc if best_body else trial_score
 
-        accepted = bool(
-            changed_any
-            and best_candidate
-            and best_score <= init_score - profile["accept_delta"]
-        )
-        if accepted:
-            candidate_body = best_candidate
-
-        if accepted:
+        if best_part is not None and best_doc <= doc_score - profile["accept_delta"]:
+            doc_parts[idx] = best_part
+            doc_score = best_doc
             rewritten_paragraphs += 1
-            leading = part[: len(part) - len(part.lstrip())]
-            trailing = part[len(part.rstrip()) :]
-            out_parts.append(f"{leading}{label}{candidate_body}{trailing}")
-        else:
-            out_parts.append(part)
         work_done += 1
         _report_polish("Rewriting paragraphs", 35 + int(50 * work_done / max(1, work_total)), work_done, work_total)
 
     _log_polish(
         f"phase rewrite rewritten={rewritten_paragraphs}/{work_total} "
         f"chunks={rewritten_chunks}/{total_chunks} "
-        f"strength={profile['strength']} "
+        f"strength={profile['strength']} scorer={_score_backend} "
         f"t={time.monotonic() - t0:.1f}s"
     )
-    polished_text = "".join(out_parts)
+    polished_text = "".join(doc_parts)
     _report_polish("Checking final result", 90, work_done, work_total)
-    after_score: float | None = None
-    after_score_note = ""
-    if _polish_cancel.is_set():
-        after_score_note = "cancelled"
-    elif len(polished_text.strip()) >= 50:
-        # The 7B rewriter and the 27 detection engines compete for the same
-        # 8 GB laptop GPU. Release the rewriter first so the final re-check is
-        # not paged out to CPU; otherwise it can exceed any sane wall clock.
-        unload_ollama_model(include_loaded=False)
-        try:
-            after_score = _document_score(polished_text)
-        except Exception as exc:
-            # Best effort: the rewrite itself already succeeded, so never
-            # throw away the result just because the confirmation score failed.
-            after_score_note = f"final re-check skipped: {exc}"
-            _log_polish(f"final re-check failed: {exc}")
-    else:
-        after_score = before_score
+    # doc_score is already the full-document score of polished_text.
+    after_score: float | None = doc_score
+    after_score_note = "cancelled" if _polish_cancel.is_set() else ""
 
     _log_polish(
         f"phase final after={after_score} note={after_score_note or '-'} "
@@ -1789,12 +1862,14 @@ class LauncherHandler(BaseHTTPRequestHandler):
                         strength = max(0.0, min(1.0, float(req["strength"])))
                     except (TypeError, ValueError):
                         strength = None
-                global _polish_active
+                global _polish_active, _score_backend
+                detect_backend = str(req.get("detect_backend") or "local").lower()
                 with _polish_start_lock:
                     busy = _polish_active
                     if not busy:
                         _polish_active = True
                         _polish_cancel.clear()
+                        _score_backend = "server" if detect_backend == "server" else "local"
                 if busy:
                     if _polish_cancel.is_set():
                         msg = ("上一个任务正在停止，请几秒后重试。 / "
@@ -1807,7 +1882,8 @@ class LauncherHandler(BaseHTTPRequestHandler):
                 _log_polish(
                     f"start chars={len(text)} threshold={threshold:g} "
                     f"mode={mode or 'auto'} rounds={max_rounds} cands={cands} "
-                    f"strength={strength if strength is not None else 'default'}"
+                    f"strength={strength if strength is not None else 'default'} "
+                    f"scorer={_score_backend}"
                 )
                 _report_polish("Queued", 2)
                 client_done = threading.Event()
@@ -1846,6 +1922,16 @@ class LauncherHandler(BaseHTTPRequestHandler):
                             break
                         if attempt.get("after_score") is not None and attempt["after_score"] <= 25.0:
                             break  # already good; no need for more runs
+                    # Never hand back a text that scores worse than the original.
+                    if result is not None and not result.get("cancelled"):
+                        b, a = result.get("before_score"), result.get("after_score")
+                        if a is None or b is None or a >= b:
+                            result.update(
+                                polished_text=text,
+                                after_score=b,
+                                rewritten_paragraphs=0,
+                                after_score_note="no_improvement: original kept",
+                            )
                 finally:
                     client_done.set()
                     _polish_active = False

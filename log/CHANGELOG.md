@@ -1,5 +1,24 @@
 # SlopTotal De-AI 更新日志
 
+## 2026-12-08（晚）· polish 效果修复 + Server CPU Only 不占检测显存
+
+### 为什么“效果很差”
+- 旧逻辑按**孤立段落/句块**打分并接受改写；短文本信号弱，常把“单看更低、放回全文更高”的改写选上，
+  且最终没有“不劣于原文”的保护 → 用户实测 60.5 → 89.5（更差）仍被交付。
+- 微调的 Qwen 改写模型本身会被中文检测器识别（小鱼 0.71→1.00、Chinese AI BERT 0.66→0.97）；
+  三个模型在全文语境下最多只改善 1–2/5 段，真正提升需针对这 4 个中文检测器重训/DPO。
+
+### 后端（launcher）
+- 句块候选、段落轮次一律以**全文语境分**（同 `/api/polish-score`）挑选，只接受让全文分下降的改写；
+  最终结果若不低于原文分则原样返回（`after_score_note: no_improvement`）。
+- 候选交替使用训练时的提示格式（system=训练提示词，user=原段）与指令式提示，增加候选多样性。
+- `detect_backend: "server"`（前端 Detection mode = Server CPU Only）：打分走云端 `/api/polish-score`，
+  **不启动本地 27 引擎 worker**，显存只装改写模型（RTX 5070 实测 ≈4.5 GB）。
+- launcher 代理新增 `/api/polish-score`。
+
+### 前端
+- `polish.js` 在 `/api/polish` 请求体中带上 `detect_backend`。
+
 ## 2026-12-08 · 后端按系统拆分（Windows / Ubuntu）+ 下载页按版本选择
 
 ### 结构

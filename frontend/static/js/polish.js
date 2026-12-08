@@ -1157,7 +1157,10 @@
                             runs: getRuns(),
                             rounds: getRounds(),
                             sentence_level: window.__sloptotalGetSentenceLevel ? window.__sloptotalGetSentenceLevel() : false,
-                            style_surgery: window.__sloptotalGetStyleSurgery ? window.__sloptotalGetStyleSurgery() : false
+                            style_surgery: window.__sloptotalGetStyleSurgery ? window.__sloptotalGetStyleSurgery() : false,
+                            // "server" = Server CPU Only: the launcher scores via the cloud
+                            // /api/polish-score and keeps only the rewrite model in VRAM.
+                            detect_backend: window.ST_COMPUTE ? window.ST_COMPUTE.resolveDetectBackend() : "local"
                         })
                     });
                     } catch (err) {
