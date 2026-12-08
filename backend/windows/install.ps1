@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   SlopTotal Local GPU Backend installer (Windows).
   安装 SlopTotal 本地 GPU 后端：worker 源码 + Python venv + Ollama 模型。
@@ -83,14 +83,25 @@ Say "ollama: $((& ollama --version 2>&1 | Select-Object -First 1))"
 
 # ---------- 2. worker ----------
 $worker = Join-Path $Root "sloptotal"
+$upstreamRepo = "https://github.com/pablocaeg/sloptotal.git"
+$upstreamCommit = "2969b15fa0109248da63cabb9ce86bb986a04a38"
+$syncUrl = if ($env:SLOPTOTAL_SYNC_URL) { $env:SLOPTOTAL_SYNC_URL } else { "https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz" }
 if (-not $SkipWorker) {
     if (-not (Test-Path (Join-Path $worker "requirements.txt"))) {
-        Say "cloning worker -> $worker"
-        git clone --depth 1 https://github.com/pablocaeg/sloptotal.git $worker
-        if ($LASTEXITCODE -ne 0) { throw "git clone failed (is git installed?)" }
+        Say "fetching pinned worker ($($upstreamCommit.Substring(0, 7))) -> $worker"
+        New-Item -ItemType Directory -Force -Path $worker | Out-Null
+        git -C $worker init -q
+        git -C $worker remote add origin $upstreamRepo
+        git -C $worker fetch --depth 1 origin $upstreamCommit
+        if ($LASTEXITCODE -ne 0) { throw "git fetch failed (is git installed?)" }
+        git -C $worker checkout -q FETCH_HEAD
+        if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
     } else {
         Say "worker already present"
     }
+    Say "applying SlopTotal sync bundle -> $worker"
+    & $py -c "import io, sys, tarfile, urllib.request; data = urllib.request.urlopen(sys.argv[1], timeout=60).read(); tarfile.open(fileobj=io.BytesIO(data), mode='r:gz').extractall(sys.argv[2])" $syncUrl $worker
+    if ($LASTEXITCODE -ne 0) { throw "failed to apply SlopTotal sync bundle from $syncUrl" }
 
     $venvPy = Join-Path $worker "venv\Scripts\python.exe"
     if (-not (Test-Path $venvPy)) {

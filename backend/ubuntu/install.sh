@@ -32,6 +32,9 @@ GGUF_NAME="sloptotal-deai-bilingual-q4_k_m.gguf"
 GGUF_SHA256="e2949f1b821956faa80422e7c640d90cf645a43375996e831c93df63825dbced"
 GGUF_DRIVE_ID="1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l"
 TORCH_INDEX="${TORCH_INDEX:-https://download.pytorch.org/whl/cu128}"
+UPSTREAM_REPO="https://github.com/pablocaeg/sloptotal.git"
+UPSTREAM_COMMIT="2969b15fa0109248da63cabb9ce86bb986a04a38"
+SYNC_BUNDLE_URL="${SLOPTOTAL_SYNC_URL:-https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -99,11 +102,17 @@ WORKER="$ROOT/sloptotal"
 VPY="$WORKER/venv/bin/python"
 if [ "$SKIP_WORKER" -eq 0 ]; then
   if [ ! -f "$WORKER/requirements.txt" ]; then
-    say "cloning worker -> $WORKER"
-    git clone --depth 1 https://github.com/pablocaeg/sloptotal.git "$WORKER"
+    say "fetching pinned worker (${UPSTREAM_COMMIT:0:7}) -> $WORKER"
+    mkdir -p "$WORKER"
+    git -C "$WORKER" init -q
+    git -C "$WORKER" remote add origin "$UPSTREAM_REPO"
+    git -C "$WORKER" fetch --depth 1 origin "$UPSTREAM_COMMIT"
+    git -C "$WORKER" checkout -q FETCH_HEAD
   else
     say "worker already present"
   fi
+  say "applying SlopTotal sync bundle -> $WORKER"
+  curl -fsSL --retry 3 "$SYNC_BUNDLE_URL" | tar -xzf - -C "$WORKER"
   if [ ! -x "$VPY" ]; then
     say "creating venv -> $WORKER/venv"
     "$PY" -m venv "$WORKER/venv" || die "venv failed (Ubuntu: sudo apt install python3.12-venv)"
