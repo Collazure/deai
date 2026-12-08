@@ -27,6 +27,7 @@
                     <a class="st-btn st-btn--primary" href="/static/downloads/SlopTotal-Local-GPU-Backend.zip" download>Download .zip</a>
                     <a class="st-btn st-btn--secondary" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">Models on Google Drive →</a>
                     <a class="st-btn st-btn--ghost" href="#baidu-package">Baidu Netdisk package ↓</a>
+                    <a class="st-btn st-btn--ghost" href="#direct-package">Our cloud drive ↓</a>
                 </div>
                 <p class="docs-note">The zip alone cannot run — it contains no models and no worker environment. See section 2.</p>
             </article>
@@ -89,6 +90,7 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                     <a class="st-btn st-btn--primary" href="/static/downloads/SlopTotal-Local-GPU-Backend.zip" download>下载 .zip</a>
                     <a class="st-btn st-btn--secondary" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">模型（Google Drive）→</a>
                     <a class="st-btn st-btn--ghost" href="#baidu-package">百度网盘一键包 ↓</a>
+                    <a class="st-btn st-btn--ghost" href="#direct-package">本站网盘下载 ↓</a>
                 </div>
                 <p class="docs-note">仅靠这个 zip 无法运行：不含模型，也不含 worker 运行环境。见第 2 节。</p>
             </article>
@@ -140,11 +142,21 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 <p class="docs-note" data-i18n="download_page.baidu_loading">Loading download links…</p>
             </div>
         </article>
+
+        <!-- Direct mirror: same volumes served from our own server (dl.mon1tr.com via the Tokyo gateway).
+             Cloudreve share URLs / on-off switch live in manifest.json "direct" (not in git). -->
+        <article class="st-panel docs-article" id="direct-package" data-manifest="/static/downloads/manifest.json">
+            <h2 data-i18n="download_page.direct_title">6. Our cloud drive (Cloudreve)</h2>
+            <p data-i18n="download_page.direct_lead">The same volumes, hosted on our own Cloudreve drive (nas.mon1tr.com) — open the share page and download, no sign-in or client needed.</p>
+            <div id="direct-package-body" class="st-stack">
+                <p class="docs-note" data-i18n="download_page.baidu_loading">Loading download links…</p>
+            </div>
+        </article>
     </div>
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/download.js?v=20261206c"></script>
+<script src="/static/js/download.js?v=20261208b"></script>
 <script>
 (function () {
     function syncDocLang() {
