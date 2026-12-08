@@ -18,102 +18,134 @@
             </div>
         </article>
 
-        <!-- 2. Routes -->
+        <!-- 2. Routes, 3. Install (same structure for every OS, shown for the selected tab), 4. Connect -->
         <div class="docs-lang" data-doc-lang="en">
             <article class="st-panel docs-article" id="routes">
                 <h2>2. Download routes</h2>
                 <table class="docs-table">
                     <thead><tr><th>Route</th><th>Best for</th><th>Notes</th></tr></thead>
                     <tbody>
-                        <tr><td><strong>Direct link</strong> (this site)</td><td>small backend packages</td><td>one click, no sign-in</td></tr>
-                        <tr><td><strong>Our cloud drive</strong> (Cloudreve · nas.mon1tr.com)</td><td>everything, incl. the 15.5 GB portable package and the GGUF</td><td>no sign-in; open the share and go into <code>windows/</code>, <code>ubuntu/</code> or <code>models/</code></td></tr>
+                        <tr><td><strong>Cloud Drive (primary)</strong></td><td>everything: backend packages, rewrite model, Windows portable package</td><td>fastest from mainland China, no sign-in; open the share and go into <code>windows/</code>, <code>ubuntu/</code> or <code>models/</code></td></tr>
+                        <tr><td><strong>Direct link</strong></td><td>backend packages</td><td>one click</td></tr>
                         <tr><td><strong>Google Drive</strong></td><td>users outside mainland China</td><td>needs access to Google</td></tr>
-                        <tr><td><strong>Baidu Netdisk</strong></td><td>mainland China, Windows portable package</td><td>8 volumes of 2 GB; the client is faster than the browser</td></tr>
+                        <tr><td><strong>Baidu Netdisk</strong></td><td>Windows portable package</td><td>8 volumes of 2 GB; the client is faster than the browser</td></tr>
                         <tr><td><strong>GitHub</strong></td><td>developers</td><td><code>git clone https://github.com/Collazure/deai.git</code></td></tr>
                     </tbody>
                 </table>
-                <p class="docs-note">Always compare the SHA256 shown on this page (hover to see the full hash) with the downloaded file.</p>
+                <p class="docs-note">Compare the SHA256 shown on this page (hover for the full hash) with the downloaded file.</p>
+            </article>
+            <article class="st-panel docs-article" data-os="windows">
+                <h2>3. Install on Windows</h2>
+                <h3>Requirements</h3>
+                <ul>
+                    <li>Windows 10/11, NVIDIA GPU with ≥ 8 GB VRAM</li>
+                    <li>Python 3.12, Git and Ollama for Windows (install them first)</li>
+                </ul>
+                <h3>Install (with the two downloaded files in your Downloads folder)</h3>
+                <pre class="docs-code"><code>Expand-Archive SlopTotal-Backend-Windows-*.zip -DestinationPath D:\
+cd D:\SlopTotal-Backend-Windows-*
+mkdir models_gguf; move $HOME\Downloads\sloptotal-deai-bilingual-q4_k_m.gguf models_gguf\
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
+                <h3>Notes</h3>
+                <ul>
+                    <li><code>install.ps1</code> builds the worker venv from pinned versions (torch 2.11.0+cu128) and imports the rewrite model into Ollama.</li>
+                    <li>If you did not download the rewrite model yourself, run <code>install.ps1 -DownloadModel</code> to fetch it from Google Drive.</li>
+                    <li>The 27 detection engine models download on first detection (hf-mirror.com).</li>
+                    <li>When VRAM runs out the Windows driver borrows system RAM, so detection and rewriting both run on the GPU.</li>
+                </ul>
+            </article>
+            <article class="st-panel docs-article" data-os="ubuntu" hidden>
+                <h2>3. Install on Ubuntu / Linux</h2>
+                <h3>Requirements</h3>
+                <ul>
+                    <li>Ubuntu 22.04+ or similar, NVIDIA GPU with ≥ 8 GB VRAM, driver ≥ 570 (CUDA 12.8)</li>
+                    <li>git, curl, zstd (no sudo; the script provides Python 3.12 and Ollama)</li>
+                </ul>
+                <h3>Install (with the two downloaded files in your Downloads folder)</h3>
+                <pre class="docs-code"><code>tar xzf SlopTotal-Backend-Ubuntu-*.tar.gz
+cd SlopTotal-Backend-Ubuntu-*
+mkdir -p models_gguf && mv ~/Downloads/sloptotal-deai-bilingual-q4_k_m.gguf models_gguf/
+bash install.sh --engine-models --service</code></pre>
+                <h3>Notes</h3>
+                <ul>
+                    <li><code>install.sh</code> builds the worker venv from pinned versions (torch 2.11.0+cu128), downloads Ollama into <code>./ollama</code> and imports the rewrite model.</li>
+                    <li>If you did not download the rewrite model yourself, add <code>--download-model</code> to fetch it from Google Drive.</li>
+                    <li><code>--engine-models</code> pre-downloads the 27 detection engine models (hf-mirror.com); <code>--service</code> installs a systemd user unit that starts at login.</li>
+                    <li>Linux cannot borrow system RAM, so with &lt; 16 GB VRAM detection runs on the CPU and the GPU is kept for the rewrite model.</li>
+                </ul>
+            </article>
+            <article class="st-panel docs-article">
+                <h2>4. Connect</h2>
+                <p>Open <code>http://127.0.0.1:8090/launcher/status</code> to check the launcher is online, then on this site open <em>Compute → Local GPU</em> and keep <code>http://127.0.0.1:8090</code>. If your GPU has 8 GB or less, set <em>Text Detection Backend</em> to <em>Server CPU Only</em>: only the rewrite model is loaded into VRAM. Details: <a href="/guide#local-gpu">deployment guide →</a></p>
             </article>
         </div>
         <div class="docs-lang" data-doc-lang="zh" hidden>
             <article class="st-panel docs-article" id="routes-zh">
-                <h2>2. 下载渠道说明</h2>
+                <h2>2. 下载渠道</h2>
                 <table class="docs-table">
                     <thead><tr><th>渠道</th><th>适合</th><th>说明</th></tr></thead>
                     <tbody>
-                        <tr><td><strong>本站直链</strong></td><td>小体积后端包</td><td>点击即下载，无需登录</td></tr>
-                        <tr><td><strong>本站网盘</strong>（Cloudreve · nas.mon1tr.com）</td><td>全部文件，含 15.5 GB 便携包与 GGUF 模型</td><td>无需登录；打开分享后进入 <code>windows/</code>、<code>ubuntu/</code> 或 <code>models/</code> 文件夹</td></tr>
+                        <tr><td><strong>Cloud Drive（首选）</strong></td><td>全部文件：后端安装包、改写模型、Windows 完整便携包</td><td>国内直连最快，无需登录；打开分享后进入 <code>windows/</code>、<code>ubuntu/</code> 或 <code>models/</code></td></tr>
+                        <tr><td><strong>本站直链</strong></td><td>后端安装包</td><td>点击即下载</td></tr>
                         <tr><td><strong>Google Drive</strong></td><td>海外用户</td><td>需能访问 Google</td></tr>
-                        <tr><td><strong>百度网盘</strong></td><td>国内用户下载 Windows 便携包</td><td>8 个 2 GB 分卷；客户端比网页快</td></tr>
+                        <tr><td><strong>百度网盘</strong></td><td>Windows 完整便携包</td><td>8 个 2 GB 分卷，客户端比网页快</td></tr>
                         <tr><td><strong>GitHub</strong></td><td>开发者</td><td><code>git clone https://github.com/Collazure/deai.git</code></td></tr>
                     </tbody>
                 </table>
                 <p class="docs-note">下载后请核对本页列出的 SHA256（鼠标悬停可看完整值）。</p>
             </article>
-        </div>
-
-        <!-- 3. Install, per OS (shown for the selected tab) -->
-        <div class="docs-lang" data-doc-lang="en">
-            <article class="st-panel docs-article" data-os="windows">
-                <h2>3. Install on Windows</h2>
-                <p><strong>Portable package</strong> (models included): verify SHA256, extract with 7-Zip, install Python 3.12 and Ollama, then run <code>start_launcher.ps1</code> in the extracted folder.</p>
-                <p><strong>Backend package</strong> (small; downloads the rest):</p>
-                <pre class="docs-code"><code>Expand-Archive SlopTotal-Backend-Windows-*.zip -DestinationPath D:\
-cd D:\SlopTotal-Backend-Windows-*
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -DownloadModel
-powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
-                <p class="docs-note">Needs Python 3.12, Git and Ollama for Windows. The installer builds the worker venv from pinned versions (torch 2.11.0+cu128) and imports the GGUF into Ollama. Engine models download on first run (hf-mirror.com).</p>
-            </article>
-            <article class="st-panel docs-article" data-os="ubuntu" hidden>
-                <h2>3. Install on Ubuntu / Linux</h2>
-                <pre class="docs-code"><code>tar xzf SlopTotal-Backend-Ubuntu-*.tar.gz
-cd SlopTotal-Backend-Ubuntu-*
-bash install.sh --download-model --engine-models --service</code></pre>
-                <ul>
-                    <li>No sudo: Ollama is downloaded into <code>./ollama</code> if it is not installed, Python 3.12 comes from <code>PATH</code> or <code>uv</code>.</li>
-                    <li><code>--download-model</code> fetches the GGUF; if you already downloaded it from our cloud drive, put it in <code>models_gguf/</code> and drop the flag.</li>
-                    <li><code>--service</code> installs a <code>systemd --user</code> unit, so the launcher starts at login and idles at 0 MB VRAM.</li>
-                    <li>Needs an NVIDIA driver with CUDA 12.8 (≥ 570), <code>git</code>, <code>curl</code>, <code>zstd</code>.</li>
-                </ul>
-            </article>
-            <article class="st-panel docs-article">
-                <h2>4. Connect</h2>
-                <p>Check <code>http://127.0.0.1:8090/launcher/status</code>, then on this site open <em>Compute → Local GPU</em> and keep <code>http://127.0.0.1:8090</code>. Details: <a href="/guide#local-gpu">deployment guide →</a></p>
-            </article>
-        </div>
-        <div class="docs-lang" data-doc-lang="zh" hidden>
             <article class="st-panel docs-article" data-os="windows">
                 <h2>3. Windows 安装</h2>
-                <p><strong>完整便携包</strong>（含模型）：核对 SHA256 后用 7-Zip 解压，安装 Python 3.12 与 Ollama，在解压目录运行 <code>start_launcher.ps1</code>。</p>
-                <p><strong>后端包</strong>（体积小，其余自动下载）：</p>
+                <h3>前提条件</h3>
+                <ul>
+                    <li>Windows 10/11，NVIDIA 显卡 ≥ 8 GB 显存</li>
+                    <li>Python 3.12、Git、Windows 版 Ollama（需预先安装）</li>
+                </ul>
+                <h3>安装（把第 1、2 步下载的两个文件放在“下载”文件夹）</h3>
                 <pre class="docs-code"><code>Expand-Archive SlopTotal-Backend-Windows-*.zip -DestinationPath D:\
 cd D:\SlopTotal-Backend-Windows-*
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -DownloadModel
+mkdir models_gguf; move $HOME\Downloads\sloptotal-deai-bilingual-q4_k_m.gguf models_gguf\
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
-                <p class="docs-note">需要 Python 3.12、Git 与 Windows 版 Ollama。安装脚本按锁定版本（torch 2.11.0+cu128）创建 worker 环境并把 GGUF 导入 Ollama；引擎模型首次运行时从 hf-mirror.com 自动下载。</p>
+                <h3>说明</h3>
+                <ul>
+                    <li><code>install.ps1</code> 按锁定版本（torch 2.11.0+cu128）创建 worker 环境，并把改写模型导入 Ollama。</li>
+                    <li>没有手动下载改写模型时，可改用 <code>install.ps1 -DownloadModel</code> 从 Google Drive 自动下载（需境外网络）。</li>
+                    <li>27 个检测引擎模型在首次检测时自动下载（hf-mirror.com）。</li>
+                    <li>显存不够时 Windows 驱动会自动借用内存，检测与改写都在 GPU 上运行。</li>
+                </ul>
             </article>
             <article class="st-panel docs-article" data-os="ubuntu" hidden>
                 <h2>3. Ubuntu / Linux 安装</h2>
+                <h3>前提条件</h3>
+                <ul>
+                    <li>Ubuntu 22.04+ 或同类发行版，NVIDIA 显卡 ≥ 8 GB 显存，驱动 ≥ 570（CUDA 12.8）</li>
+                    <li>git、curl、zstd（无需 sudo，Python 3.12 与 Ollama 由脚本自动准备）</li>
+                </ul>
+                <h3>安装（把第 1、2 步下载的两个文件放在“下载”文件夹）</h3>
                 <pre class="docs-code"><code>tar xzf SlopTotal-Backend-Ubuntu-*.tar.gz
 cd SlopTotal-Backend-Ubuntu-*
-bash install.sh --download-model --engine-models --service</code></pre>
+mkdir -p models_gguf && mv ~/Downloads/sloptotal-deai-bilingual-q4_k_m.gguf models_gguf/
+bash install.sh --engine-models --service</code></pre>
+                <h3>说明</h3>
                 <ul>
-                    <li>无需 sudo：未安装 Ollama 时自动下载到 <code>./ollama</code>；Python 3.12 取自 <code>PATH</code> 或 <code>uv</code>。</li>
-                    <li><code>--download-model</code> 自动下载 GGUF；若已从本站网盘下载，放进 <code>models_gguf/</code> 并去掉该参数即可。</li>
-                    <li><code>--service</code> 安装 <code>systemd --user</code> 服务，登录后自动启动，待机 0 MB 显存。</li>
-                    <li>需要支持 CUDA 12.8 的 NVIDIA 驱动（≥ 570）以及 <code>git</code>、<code>curl</code>、<code>zstd</code>。</li>
+                    <li><code>install.sh</code> 按锁定版本（torch 2.11.0+cu128）创建 worker 环境，把 Ollama 下载到 <code>./ollama</code>，并导入改写模型。</li>
+                    <li>没有手动下载改写模型时，可加 <code>--download-model</code> 从 Google Drive 自动下载（需境外网络）。</li>
+                    <li><code>--engine-models</code> 预先下载 27 个检测引擎模型（hf-mirror.com）；<code>--service</code> 安装 systemd 用户服务，登录后自动启动。</li>
+                    <li>Linux 不能借用内存，所以显存 &lt; 16 GB 时检测在 CPU 上运行，GPU 只给改写模型。</li>
                 </ul>
             </article>
             <article class="st-panel docs-article">
                 <h2>4. 连接本站</h2>
-                <p>访问 <code>http://127.0.0.1:8090/launcher/status</code> 确认在线，然后在本站 <em>算力配置 → 本地 GPU</em> 保持 <code>http://127.0.0.1:8090</code>。详见 <a href="/guide#local-gpu-zh">部署指引 →</a></p>
+                <p>访问 <code>http://127.0.0.1:8090/launcher/status</code> 确认在线，然后在本站 <em>算力配置 → 本地 GPU</em> 保持 <code>http://127.0.0.1:8090</code>。显存 ≤ 8 GB 时建议把<em>文本检测算力</em>设为<em>仅使用服务器 CPU</em>，显存里只装改写模型。详见 <a href="/guide#local-gpu-zh">部署指引 →</a></p>
             </article>
         </div>
     </div>
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/download.js?v=20261208d"></script>
+<script src="/static/js/download.js?v=20261208f"></script>
 <script>
 (function () {
     function syncDocLang() {

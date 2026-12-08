@@ -4,8 +4,10 @@
 //
 // manifest.editions = { "<os>": { label_en, label_zh, packages: [ {
 //     id, title_en, title_zh, desc_en, desc_zh, recommended, badge_en, badge_zh,
+//     role: "required" (part of the download checklist, shown in order) | "alternative",
 //     sources: [ { type: direct|cloudreve|gdrive|baidu|github, url, code?, path?, note_en?, note_zh? } ],
-//     files:   [ { name, size, sha256 } ] } ] } }
+//     files:   [ { name, size, sha256 } ] } ], alt_none_en?, alt_none_zh? } }
+// Every OS tab renders the same layout: checklist -> required cards (step 1, 2, ...) -> alternatives.
 (function () {
     var OS_KEY = "sloptotal:download_os";
     var manifest = null;
@@ -13,7 +15,7 @@
 
     var ROUTES = {
         direct:    { en: "Direct link", zh: "本站直链", cls: "st-btn--primary" },
-        cloudreve: { en: "Our cloud drive (Cloudreve)", zh: "本站网盘（Cloudreve）", cls: "st-btn--primary" },
+        cloudreve: { en: "Cloud Drive", zh: "Cloud Drive", cls: "st-btn--primary" },
         gdrive:    { en: "Google Drive", zh: "Google Drive（需境外网络）", cls: "st-btn--secondary" },
         baidu:     { en: "Baidu Netdisk", zh: "百度网盘", cls: "st-btn--secondary" },
         github:    { en: "GitHub", zh: "GitHub", cls: "st-btn--ghost" }
@@ -109,13 +111,14 @@
         return wrap;
     }
 
-    function packageCard(pkg, zh) {
+    function packageCard(pkg, zh, step) {
         var card = el("div", "st-panel");
         card.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);" +
             (pkg.recommended ? "border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft);" : "");
 
         var head = el("div");
         head.style.cssText = "display:flex;flex-wrap:wrap;align-items:baseline;gap:10px";
+        if (step) head.appendChild(el("span", "polish-card__badge", zh ? "第 " + step + " 步 · 必需" : "Step " + step + " · required"));
         head.appendChild(el("h3", null, pick(pkg, "title", zh)));
         var total = (pkg.files || []).reduce(function (s, f) { return s + (f.size || 0); }, 0);
         if (total) head.appendChild(muted(fmtSize(total)));
@@ -172,7 +175,39 @@
         var ed = editions[current];
         var lead = pick(ed, "lead", zh);
         if (lead) host.appendChild(el("p", null, lead));
-        (ed.packages || []).forEach(function (p) { host.appendChild(packageCard(p, zh)); });
+        var pkgs = ed.packages || [];
+        var required = pkgs.filter(function (p) { return p.role === "required"; });
+        var alts = pkgs.filter(function (p) { return p.role !== "required"; });
+
+        // Checklist: exactly what to download for this OS.
+        var box = el("div", "st-panel");
+        box.style.cssText = "padding:14px 18px;border-radius:var(--radius-lg);border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft)";
+        box.appendChild(el("strong", null, zh
+            ? "你只需要下载这 " + required.length + " 个文件："
+            : "You only need these " + required.length + " files:"));
+        var ol = el("ol");
+        ol.style.cssText = "margin:8px 0 6px 1.2em";
+        required.forEach(function (p) {
+            var total = (p.files || []).reduce(function (t, f) { return t + (f.size || 0); }, 0);
+            var li = el("li", null, pick(p, "title", zh) + (total ? " · " + fmtSize(total) : ""));
+            ol.appendChild(li);
+        });
+        box.appendChild(ol);
+        box.appendChild(muted(zh
+            ? "首选 Cloud Drive：国内直连最快、无需登录。下载完成后按下方第 3 步安装。"
+            : "Cloud Drive is the primary route: fastest from mainland China, no sign-in. Then follow step 3 below."));
+        host.appendChild(box);
+
+        required.forEach(function (p, i) { host.appendChild(packageCard(p, zh, i + 1)); });
+
+        var altHead = el("h3", null, zh ? "其他选择（可选）" : "Alternatives (optional)");
+        altHead.style.marginTop = "8px";
+        host.appendChild(altHead);
+        if (alts.length) {
+            alts.forEach(function (p) { host.appendChild(packageCard(p, zh)); });
+        } else {
+            host.appendChild(el("p", "docs-note", pick(ed, "alt_none", zh) || (zh ? "暂无。" : "None.")));
+        }
         if (manifest.updated) host.appendChild(el("p", "docs-note", (zh ? "更新于 " : "Updated ") + manifest.updated));
     }
 
