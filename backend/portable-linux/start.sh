@@ -40,7 +40,7 @@ elif [ -n "$VRAM_MB" ] && [ "$VRAM_MB" -ge 15500 ]; then DEVICE=cuda
 else DEVICE=cpu; fi
 [ -n "$VRAM_MB" ] && say "GPU: $(nvidia-smi --query-gpu=name --format=csv,noheader | head -1) (${VRAM_MB} MB)" \
                   || say "WARNING: nvidia-smi not found — rewriting will be slow (CPU)"
-say "detection worker: $DEVICE · rewrite model: GPU"
+say "detection worker: $DEVICE · rewrite model: $([ -n "$VRAM_MB" ] && echo GPU || echo CPU)"
 
 # Paths are rewritten on every start, so the folder can be moved freely.
 cat > "$ROOT/launcher.env" <<ENV

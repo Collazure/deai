@@ -33,7 +33,7 @@ def resolve(op: urllib.request.OpenerDirector, file_id: str) -> str:
     with op.open(req, timeout=120) as resp:
         final = resp.geturl()
         body = resp.read(200000).decode("utf-8", "replace")
-    if "drive.usercontent.google.com" in final or "usercontent" in final:
+    if "usercontent.google.com" in final and "<form" not in body:
         return final
     # confirmation page: pull uuid + confirm fields
     uuid = re.search(r'name="uuid"\s+value="([^"]+)"', body)
@@ -55,6 +55,9 @@ def download(op: urllib.request.OpenerDirector, url: str, out: str) -> None:
         headers["Range"] = f"bytes={have}-"
     req = urllib.request.Request(url, headers=headers)
     with op.open(req, timeout=120) as resp:
+        if "text/html" in (resp.headers.get("Content-Type") or ""):
+            raise SystemExit("Google Drive returned a web page instead of the file "
+                             "(quota exceeded or confirmation changed); download it manually.")
         total = resp.headers.get("Content-Length")
         total = int(total) + have if total and resp.status == 206 else (int(total) if total else 0)
         mode = "ab" if resp.status == 206 and have else "wb"
