@@ -12,8 +12,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import torch
 from transformers import AutoModel, AutoTokenizer
 
-MODEL_DIR = os.environ.get(
-    "SLOPTOTAL_SEMANTIC_MODEL", r"D:\projects\Ollama\models\multilingual-minilm"
+_HERE = os.path.dirname(os.path.abspath(__file__))
+# $SLOPTOTAL_SEMANTIC_MODEL (set by gpu_launcher), else <here>/models (portable
+# bundle), else the sibling ../Ollama-shared/models of the dual-boot layout.
+MODEL_DIR = os.environ.get("SLOPTOTAL_SEMANTIC_MODEL") or next(
+    (
+        d
+        for d in (
+            os.path.join(_HERE, "models", "multilingual-minilm"),
+            os.path.join(_HERE, "..", "Ollama-shared", "models", "multilingual-minilm"),
+        )
+        if os.path.isdir(d)
+    ),
+    os.path.join(_HERE, "models", "multilingual-minilm"),
 )
 PORT = int(os.environ.get("SLOPTOTAL_SEMANTIC_PORT", "8092"))
 

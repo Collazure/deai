@@ -1,0 +1,19 @@
+# SlopTotal Local GPU launcher (systemd --user). install.sh --service replaces @ROOT@.
+# Idles at 0 MB VRAM; wakes the CUDA worker (:8091) and Ollama on demand.
+[Unit]
+Description=SlopTotal Local GPU launcher (127.0.0.1:8090)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@
+EnvironmentFile=@ROOT@/launcher.env
+ExecStart=/usr/bin/python3 @ROOT@/gpu_launcher.py
+Restart=on-failure
+RestartSec=5
+# stop the worker / Ollama children together with the launcher
+KillMode=control-group
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

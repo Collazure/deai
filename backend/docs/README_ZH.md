@@ -13,7 +13,7 @@
 ├─ semantic_server.py         可选：语义兜底相似度服务（127.0.0.1:8092）
 ├─ start_launcher.ps1         Windows 启动脚本
 ├─ start_launcher.sh          Linux / macOS 启动脚本
-├─ Modelfile.example          Ollama 模型定义模板
+├─ Modelfile                  Ollama 模型定义模板
 ├─ requirements_semantic.txt  语义服务依赖（torch / transformers）
 ├─ models\
 │  ├─ multilingual-minilm\    可选：语义模型（paraphrase-multilingual-MiniLM-L12-v2）
@@ -80,7 +80,6 @@ Linux 把 `.\venv\Scripts\python.exe` 换成 `venv/bin/python`。
 Get-FileHash .\models_gguf\sloptotal-deai-bilingual-q4_k_m.gguf -Algorithm SHA256
 
 # 3) 从模板创建模型
-Copy-Item Modelfile.example Modelfile
 ollama create sloptotal-deai-bilingual -f Modelfile
 
 # 4) 让守护端默认使用它

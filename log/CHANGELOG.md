@@ -1,5 +1,26 @@
 # SlopTotal De-AI 更新日志
 
+## 2026-12-08 · 后端按系统拆分（Windows / Ubuntu）+ 下载页按版本选择
+
+### 结构
+- `backend/` 拆为 `common/`（gpu_launcher.py、semantic_server.py、Modelfile、requirements-lock.txt、scripts/）、
+  `windows/`（install.ps1、start_launcher.ps1）、`ubuntu/`（install.sh、start_launcher.sh、sloptotal-gpu-launcher.service）。
+- `backend/build_packages.py` 生成 `SlopTotal-Backend-Windows-<日期>.zip` 与 `SlopTotal-Backend-Ubuntu-<日期>.tar.gz`。
+- 维护者本机对应目录：`D:\projects\Ollama-windows`、`Ollama-ubuntu`、`Ollama-shared`（两端共用 HF 模型与 GGUF）。
+
+### 后端（launcher 2026.12.08）
+- `/api/polish`：浏览器断开（关页/刷新）即取消任务，不再残留 409；409 返回中英文提示与进度。
+- 跨平台：`SLOPTOTAL_MODELS_DIR`、`SLOPTOTAL_PYTHON`、`SLOPTOTAL_OLLAMA_EXE`、`SLOPTOTAL_WORKER_DEVICE`；
+  Linux 不再误选 Windows `python.exe`；POSIX 下 worker/Ollama 独立进程组，停止时整组结束。
+- Ubuntu 安装器：无需 sudo，自动下载 Ollama、按 `requirements-lock.txt`（torch 2.11.0+cu128）建 venv、
+  `--engine-models` 预下载引擎模型、`--service` 安装 systemd --user 自启；显存 < 16 GB 时检测跑 CPU（Linux 无共享显存溢出，
+  8 GB 卡全 GPU 会 OOM），改写模型仍用 GPU。
+- 实测（RTX 5070 Laptop 8 GB, Ubuntu）：27 引擎 CPU 检测 ~10 s 冷启动；polish 期间 Ollama 占 4.7 GB；停止后 0 MB。
+
+### 下载页
+- 顶部按系统切换 Windows / Ubuntu（自动识别），每个版本列出全部渠道：本站直链、本站网盘（Cloudreve）、Google Drive、百度网盘、GitHub；
+  数据来自服务器 `manifest.json` 的 `editions`。
+
 ## 2026-12-06 · Git 仓库上线（deai）
 
 ### 仓库

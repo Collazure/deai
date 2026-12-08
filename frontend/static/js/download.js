@@ -1,13 +1,37 @@
-// Download page: render the volatile downloads manifest.
+// Download page: OS tabs + per-version packages, rendered from the volatile manifest.
 // The manifest lives on the server (/static/downloads/manifest.json) and is NOT in git,
-// so share links, volumes and checksums can change without touching the repository.
+// so share links, files and checksums can change without touching the repository.
+//
+// manifest.editions = { "<os>": { label_en, label_zh, packages: [ {
+//     id, title_en, title_zh, desc_en, desc_zh, recommended, badge_en, badge_zh,
+//     sources: [ { type: direct|cloudreve|gdrive|baidu|github, url, code?, path?, note_en?, note_zh? } ],
+//     files:   [ { name, size, sha256 } ] } ] } }
 (function () {
+    var OS_KEY = "sloptotal:download_os";
+    var manifest = null;
+    var current = null;
+
+    var ROUTES = {
+        direct:    { en: "Direct link", zh: "本站直链", cls: "st-btn--primary" },
+        cloudreve: { en: "Our cloud drive (Cloudreve)", zh: "本站网盘（Cloudreve）", cls: "st-btn--primary" },
+        gdrive:    { en: "Google Drive", zh: "Google Drive（需境外网络）", cls: "st-btn--secondary" },
+        baidu:     { en: "Baidu Netdisk", zh: "百度网盘", cls: "st-btn--secondary" },
+        github:    { en: "GitHub", zh: "GitHub", cls: "st-btn--ghost" }
+    };
+
     function lang() {
         return (window.ST_I18N && window.ST_I18N.getLang()) || "en";
     }
 
+    function pick(obj, key, zh) {
+        if (!obj) return "";
+        return (zh ? obj[key + "_zh"] : obj[key + "_en"]) || obj[key + "_en"] || obj[key + "_zh"] || "";
+    }
+
     function fmtSize(bytes) {
         if (!bytes) return "";
+        if (bytes < 1048576) return Math.max(1, Math.round(bytes / 1024)) + " KB";
+        if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + " MB";
         return (bytes / 1073741824).toFixed(2) + " GB";
     }
 
@@ -18,175 +42,146 @@
         return e;
     }
 
-    // Section 6: the same volumes served from our own server (manifest.direct).
-    function renderDirect(m, zh) {
-        // Volumes hosted in our Cloudreve (nas.mon1tr.com); links are Cloudreve share pages.
-        var host = document.getElementById("direct-package-body");
-        if (!host) return;
-        host.textContent = "";
-        var d = (m && m.direct) || {};
-        // direct.files (optional) overrides the Baidu volume list, e.g. one merged archive on Cloudreve.
-        var volumes = (d.files && d.files.length) ? d.files : ((m && m.volumes) || []);
-        var single = volumes.length === 1;
-        if (!m) {
-            host.appendChild(el("p", "docs-note", zh ? "下载信息暂不可用。" : "Download info unavailable."));
-            return;
-        }
-        var links = d.links || {};
-        if (d.enabled === false || !d.share_url || !volumes.length) {
-            host.appendChild(el("p", "docs-note", zh ? (d.pending_zh || "文件正在上传到本站网盘，稍后开放。")
-                                                   : (d.pending_en || "Files are being uploaded to our cloud drive — available soon.")));
-            return;
-        }
-        function ext(a, url) { a.href = url; a.target = "_blank"; a.rel = "noopener"; return a; }
+    function detectOs(editions) {
+        try {
+            var saved = localStorage.getItem(OS_KEY);
+            if (saved && editions[saved]) return saved;
+        } catch (e) {}
+        var ua = (navigator.userAgent || "") + " " + (navigator.platform || "");
+        var guess = /Linux|X11/i.test(ua) && !/Android/i.test(ua) ? "ubuntu" : "windows";
+        return editions[guess] ? guess : Object.keys(editions)[0];
+    }
 
-        var note = zh ? (d.note_zh || "") : (d.note_en || "");
-        if (note) host.appendChild(el("p", null, note));
-
-        var highlight = el("div", "download-highlight");
-        highlight.style.cssText =
-            "display:flex;flex-wrap:wrap;align-items:center;gap:12px;" +
-            "padding:14px 16px;border:1px solid var(--brand);" +
-            "border-radius:var(--radius-lg);background:var(--brand-soft);" +
-            "box-shadow:0 0 0 4px var(--brand-soft);" +
-            "margin:12px 0";
-        highlight.appendChild(ext(el("a", "st-btn st-btn--primary",
-            single ? (zh ? "打开网盘分享" : "Open shared folder") : (zh ? "打开网盘分享（全部分卷）" : "Open shared folder (all volumes)")), d.share_url));
-        if (d.checksums_url) {
-            highlight.appendChild(ext(el("a", "st-btn st-btn--secondary", zh ? "SHA256 校验文件" : "SHA256 checksums"), d.checksums_url));
-        }
-        var route = el("span", "docs-note", zh ? (d.label_zh || "") : (d.label_en || ""));
-        route.style.margin = "0";
-        if (route.textContent) highlight.appendChild(route);
-        host.appendChild(highlight);
-
-        var table = el("table", "docs-table");
-        var thead = el("thead");
-        var hr = el("tr");
-        [single ? (zh ? "文件" : "File") : (zh ? "分卷" : "Volume"), zh ? "大小" : "Size", "SHA256", ""].forEach(function (t) { hr.appendChild(el("th", null, t)); });
-        thead.appendChild(hr);
-        table.appendChild(thead);
-        var tbody = el("tbody");
-        volumes.forEach(function (v) {
-            var tr = el("tr");
-            var c1 = el("td"); c1.appendChild(el("code", null, v.name)); tr.appendChild(c1);
-            tr.appendChild(el("td", null, fmtSize(v.size)));
-            var c3 = el("td"); var code = el("code", null, String(v.sha256 || "").slice(0, 16) + "…");
-            code.title = v.sha256 || ""; c3.appendChild(code); tr.appendChild(c3);
-            var c4 = el("td");
-            var url = links[v.name] || d.share_url;
-            c4.appendChild(ext(el("a", "st-btn st-btn--secondary st-btn--sm", zh ? "下载" : "Download"), url));
-            tr.appendChild(c4);
-            tbody.appendChild(tr);
+    function showOsArticles(os) {
+        document.querySelectorAll("[data-os]").forEach(function (a) {
+            a.hidden = a.getAttribute("data-os") !== os;
         });
-        table.appendChild(tbody);
-        var scroll = el("div");
-        scroll.style.cssText = "overflow-x:auto;max-width:100%";
-        scroll.appendChild(table);
-        host.appendChild(scroll);
+    }
+
+    function renderTabs(editions, zh) {
+        var tabs = document.getElementById("os-tabs");
+        if (!tabs) return;
+        tabs.textContent = "";
+        Object.keys(editions).forEach(function (os) {
+            var b = el("button", "st-btn " + (os === current ? "st-btn--primary" : "st-btn--ghost"), pick(editions[os], "label", zh) || os);
+            b.type = "button";
+            b.setAttribute("role", "tab");
+            b.setAttribute("aria-selected", os === current ? "true" : "false");
+            b.addEventListener("click", function () {
+                current = os;
+                try { localStorage.setItem(OS_KEY, os); } catch (e) {}
+                render();
+            });
+            tabs.appendChild(b);
+        });
+    }
+
+    function sourceButton(src, zh) {
+        var meta = ROUTES[src.type] || { en: src.type, zh: src.type, cls: "st-btn--secondary" };
+        var a = el("a", "st-btn " + meta.cls, (zh ? meta.zh : meta.en) + (src.type === "direct" ? " ↓" : " →"));
+        a.href = src.url;
+        if (src.type === "direct") {
+            a.setAttribute("download", "");
+        } else {
+            a.target = "_blank";
+            a.rel = "noopener";
+        }
+        var wrap = el("span", null);
+        wrap.style.cssText = "display:inline-flex;flex-direction:column;gap:2px";
+        wrap.appendChild(a);
+        var hint = [];
+        if (src.code) hint.push((zh ? "提取码 " : "Code ") + src.code);
+        if (src.path) hint.push((zh ? "进入 " : "open ") + src.path);
+        var n = pick(src, "note", zh);
+        if (n) hint.push(n);
+        if (hint.length) {
+            var h = el("span", "docs-note", hint.join(" · "));
+            h.style.margin = "0";
+            h.style.fontSize = "12px";
+            wrap.appendChild(h);
+        }
+        return wrap;
+    }
+
+    function packageCard(pkg, zh) {
+        var card = el("div", "st-panel");
+        card.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);" +
+            (pkg.recommended ? "border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft);" : "");
+
+        var head = el("div");
+        head.style.cssText = "display:flex;flex-wrap:wrap;align-items:baseline;gap:10px";
+        head.appendChild(el("h3", null, pick(pkg, "title", zh)));
+        var total = (pkg.files || []).reduce(function (s, f) { return s + (f.size || 0); }, 0);
+        if (total) head.appendChild(el("span", "docs-note", fmtSize(total)));
+        var badge = pick(pkg, "badge", zh);
+        if (badge) head.appendChild(el("span", "polish-card__badge", badge));
+        card.appendChild(head);
+
+        var desc = pick(pkg, "desc", zh);
+        if (desc) card.appendChild(el("p", null, desc));
+
+        var row = el("div", "st-inline-row");
+        row.style.cssText = "flex-wrap:wrap;gap:12px;align-items:flex-start;margin:10px 0";
+        (pkg.sources || []).forEach(function (s) { if (s && s.url) row.appendChild(sourceButton(s, zh)); });
+        card.appendChild(row);
+
+        var files = pkg.files || [];
+        if (files.length) {
+            var table = el("table", "docs-table");
+            var hr = el("tr");
+            [zh ? "文件" : "File", zh ? "大小" : "Size", "SHA256"].forEach(function (t) { hr.appendChild(el("th", null, t)); });
+            var thead = el("thead"); thead.appendChild(hr); table.appendChild(thead);
+            var tbody = el("tbody");
+            files.forEach(function (f) {
+                var tr = el("tr");
+                var c1 = el("td"); c1.appendChild(el("code", null, f.name)); tr.appendChild(c1);
+                tr.appendChild(el("td", null, fmtSize(f.size)));
+                var c3 = el("td"); var code = el("code", null, String(f.sha256 || "").slice(0, 16) + (f.sha256 ? "…" : ""));
+                code.title = f.sha256 || ""; c3.appendChild(code); tr.appendChild(c3);
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            var scroll = el("div");
+            scroll.style.cssText = "overflow-x:auto;max-width:100%";
+            scroll.appendChild(table);
+            card.appendChild(scroll);
+        }
+        return card;
     }
 
     function render() {
-        var section = document.getElementById("baidu-package");
-        var host = document.getElementById("baidu-package-body");
-        if (!section || !host) return;
+        var host = document.getElementById("edition-body");
+        if (!host) return;
         var zh = lang() === "zh";
-        var url = section.getAttribute("data-manifest");
+        host.textContent = "";
+        var editions = manifest && manifest.editions;
+        if (!editions || !Object.keys(editions).length) {
+            host.appendChild(el("p", "docs-note", zh ? "下载信息暂不可用。" : "Download info unavailable."));
+            return;
+        }
+        if (!current || !editions[current]) current = detectOs(editions);
+        renderTabs(editions, zh);
+        showOsArticles(current);
 
-        fetch(url, { cache: "no-store" })
+        var ed = editions[current];
+        var lead = pick(ed, "lead", zh);
+        if (lead) host.appendChild(el("p", null, lead));
+        (ed.packages || []).forEach(function (p) { host.appendChild(packageCard(p, zh)); });
+        if (manifest.updated) host.appendChild(el("p", "docs-note", (zh ? "更新于 " : "Updated ") + manifest.updated));
+    }
+
+    function load() {
+        var section = document.getElementById("editions");
+        if (!section) return;
+        fetch(section.getAttribute("data-manifest"), { cache: "no-store" })
             .then(function (r) {
                 if (!r.ok) throw new Error(String(r.status));
                 return r.json();
             })
-            .then(function (m) {
-                renderDirect(m, zh);
-                host.textContent = "";
-                var b = m.baidu || {};
-
-                var note = document.createElement("p");
-                note.textContent = zh ? (b.note_zh || "") : (b.note_en || "");
-                if (note.textContent) host.appendChild(note);
-
-                if (b.url) {
-                    var highlight = document.createElement("div");
-                    highlight.className = "download-highlight";
-                    highlight.style.cssText =
-                        "display:flex;flex-wrap:wrap;align-items:center;gap:12px;" +
-                        "padding:14px 16px;border:1px solid var(--brand);" +
-                        "border-radius:var(--radius-lg);background:var(--brand-soft);" +
-                        "box-shadow:0 0 0 4px var(--brand-soft);" +
-                        "margin:12px 0";
-
-                    var a = document.createElement("a");
-                    a.className = "st-btn st-btn--secondary";
-                    a.href = b.url;
-                    a.target = "_blank";
-                    a.rel = "noopener";
-                    a.textContent = (zh ? (b.label_zh || "百度网盘") : (b.label_en || "Baidu Netdisk"));
-                    highlight.appendChild(a);
-
-                    if (b.code) {
-                        var codeEl = document.createElement("span");
-                        codeEl.className = "docs-note";
-                        codeEl.style.margin = "0";
-                        codeEl.textContent = (zh ? "提取码 " : "Code ") + b.code;
-                        highlight.appendChild(codeEl);
-                    }
-                    host.appendChild(highlight);
-                } else {
-                    var pending = document.createElement("p");
-                    pending.className = "docs-note";
-                    pending.textContent = zh ? "分享链接待补充。" : "Share link coming soon.";
-                    host.appendChild(pending);
-                }
-
-                var volumes = m.volumes || [];
-                if (volumes.length) {
-                    var table = document.createElement("table");
-                    table.className = "docs-table";
-                    var thead = document.createElement("thead");
-                    thead.innerHTML = "<tr><th>" + (zh ? "分卷" : "Volume") + "</th><th>" +
-                        (zh ? "大小" : "Size") + "</th><th>SHA256</th></tr>";
-                    table.appendChild(thead);
-                    var tbody = document.createElement("tbody");
-                    volumes.forEach(function (v) {
-                        var tr = document.createElement("tr");
-                        tr.innerHTML = "<td><code>" + v.name + "</code></td><td>" +
-                            fmtSize(v.size) + "</td><td><code title=\"" + v.sha256 +
-                            "\">" + String(v.sha256 || "").slice(0, 16) + "…</code></td>";
-                        tbody.appendChild(tr);
-                    });
-                    table.appendChild(tbody);
-                    var scrollB = document.createElement("div");
-                    scrollB.style.cssText = "overflow-x:auto;max-width:100%";
-                    scrollB.appendChild(table);
-                    host.appendChild(scrollB);
-                }
-
-                if (m.checksums) {
-                    var checks = document.createElement("p");
-                    checks.className = "docs-note";
-                    checks.innerHTML = (zh ? "完整校验文件：" : "Checksums file: ") +
-                        "<a href='" + m.checksums + "'>" + m.checksums.split("/").pop() + "</a>";
-                    host.appendChild(checks);
-                }
-                if (m.updated) {
-                    var upd = document.createElement("p");
-                    upd.className = "docs-note";
-                    upd.textContent = (zh ? "更新于 " : "Updated ") + m.updated;
-                    host.appendChild(upd);
-                }
-            })
-            .catch(function () {
-                renderDirect(null, zh);
-                host.textContent = "";
-                var fail = document.createElement("p");
-                fail.className = "docs-note";
-                fail.textContent = zh ? "下载信息暂不可用。" : "Download info unavailable.";
-                host.appendChild(fail);
-            });
+            .then(function (m) { manifest = m; render(); })
+            .catch(function () { manifest = null; render(); });
     }
 
-    document.addEventListener("DOMContentLoaded", render);
+    document.addEventListener("DOMContentLoaded", load);
     window.addEventListener("st:langchange", render);
 })();

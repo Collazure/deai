@@ -30,13 +30,27 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Root = $PSScriptRoot,
+    [string]$Root = "",
     [switch]$SkipWorker,
     [switch]$SkipModel,
     [switch]$DownloadModel
 )
 
 $ErrorActionPreference = "Stop"
+# Package: gpu_launcher.py sits next to this script.  Git checkout: files live in ..\common.
+$common = Join-Path $PSScriptRoot "..\common"
+if (Test-Path (Join-Path $PSScriptRoot "gpu_launcher.py")) {
+    if (-not $Root) { $Root = $PSScriptRoot }
+} elseif (Test-Path (Join-Path $common "gpu_launcher.py")) {
+    if (-not $Root) { $Root = Join-Path $env:USERPROFILE "SlopTotal" }
+    New-Item -ItemType Directory -Force -Path $Root | Out-Null
+    Copy-Item -Recurse -Force (Join-Path $common "*") $Root
+    Copy-Item -Force (Join-Path $PSScriptRoot "*.ps1") $Root
+} else {
+    throw "gpu_launcher.py not found next to install.ps1 or in ..\common"
+}
+New-Item -ItemType Directory -Force -Path $Root | Out-Null
+$Root = (Resolve-Path $Root).Path
 Set-Location $Root
 
 function Say($msg) { Write-Host "[sloptotal] $msg" }
@@ -86,7 +100,8 @@ if (-not $SkipWorker) {
     }
     Say "installing worker requirements (this can take a few minutes)"
     & $venvPy -m pip install --upgrade pip | Out-Null
-    & $venvPy -m pip install -r (Join-Path $worker "requirements.txt")
+    # Pinned versions (same as the maintainer's working install), CUDA 12.8 torch build.
+    & $venvPy -m pip install -r (Join-Path $Root "requirements-lock.txt") --extra-index-url https://download.pytorch.org/whl/cu128
     if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 }
 
@@ -99,7 +114,7 @@ if (-not $SkipModel) {
         $sha = "e2949f1b821956faa80422e7c640d90cf645a43375996e831c93df63825dbced"
         New-Item -ItemType Directory -Force -Path $ggufDir | Out-Null
         Say "downloading GGUF from Google Drive (4.4 GB, resumable) ..."
-        & $py (Join-Path $PSScriptRoot "scripts\download_drive.py") $ggufId $gguf --sha256 $sha
+        & $py (Join-Path $Root "scripts\download_drive.py") $ggufId $gguf --sha256 $sha
     }
     if (-not (Test-Path $gguf)) {
         Say "GGUF not found: $gguf"
@@ -116,10 +131,11 @@ if (-not $SkipModel) {
         $modelName = "sloptotal-deai-bilingual"
         $have = (& ollama list 2>&1) -match [regex]::Escape($modelName)
         if (-not $have) {
-            $modelfile = Join-Path $Root "Modelfile"
-            if (-not (Test-Path $modelfile)) { Copy-Item (Join-Path $Root "Modelfile.example") $modelfile }
+            Copy-Item -Force (Join-Path $Root "Modelfile") (Join-Path $ggufDir "Modelfile")
             Say "creating Ollama model '$modelName'"
-            & ollama create $modelName -f $modelfile
+            Push-Location $ggufDir
+            & ollama create $modelName -f Modelfile
+            Pop-Location
             if ($LASTEXITCODE -ne 0) { throw "ollama create failed" }
         } else {
             Say "Ollama model already exists"

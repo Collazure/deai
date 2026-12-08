@@ -10,7 +10,9 @@ import io
 import json
 import os
 import re
+import select
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -24,16 +26,34 @@ from pathlib import Path
 # Working directory is auto-detected from this file's location, so the bundle can
 # be unpacked anywhere (D:\... , E:\... , /opt/...). Override with SLOPTOTAL_HOME.
 WORK_DIR = Path(os.getenv("SLOPTOTAL_HOME") or Path(__file__).resolve().parent)
-MODELS_DIR = WORK_DIR / "models"
+
+
+def _resolve_models_dir() -> Path:
+    """HF model cache: $SLOPTOTAL_MODELS_DIR, else <work>/models (portable bundle),
+    else the sibling ../Ollama-shared/models used by the dual-boot dev layout."""
+    env = os.getenv("SLOPTOTAL_MODELS_DIR")
+    if env:
+        return Path(env)
+    local = WORK_DIR / "models"
+    shared = WORK_DIR.parent / "Ollama-shared" / "models"
+    if not local.exists() and shared.exists():
+        return shared
+    return local
+
+
+MODELS_DIR = _resolve_models_dir()
 FEEDBACK_DIR = WORK_DIR / "feedback"
 SLOPTOTAL_DIR = WORK_DIR / "sloptotal"
 
 
 def _venv_python(base: Path) -> Path:
-    """Windows uses Scripts/python.exe, Linux/macOS uses bin/python."""
-    win = base / "venv" / "Scripts" / "python.exe"
-    if win.exists() or os.name == "nt":
-        return win
+    """Worker interpreter: $SLOPTOTAL_PYTHON, else venv/Scripts/python.exe on
+    Windows and venv/bin/python elsewhere (never a Windows exe on Linux)."""
+    env = os.getenv("SLOPTOTAL_PYTHON")
+    if env:
+        return Path(env)
+    if os.name == "nt":
+        return base / "venv" / "Scripts" / "python.exe"
     return base / "venv" / "bin" / "python"
 
 
@@ -45,6 +65,7 @@ LAUNCHER_HOST = "127.0.0.1"
 LAUNCHER_PORT = 8090
 WORKER_HOST = "127.0.0.1"
 WORKER_PORT = 8091
+WORKER_DEVICE = os.getenv("SLOPTOTAL_WORKER_DEVICE", "cuda")
 SEMANTIC_PORT = 8092
 SEMANTIC_MODEL_DIR = MODELS_DIR / "multilingual-minilm"
 SEMANTIC_ENABLED = (
@@ -90,6 +111,8 @@ PROXY_PREFIXES = (
 
 _CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 _CREATE_NEW_PROCESS_GROUP = 0x00000200 if os.name == "nt" else 0
+# On POSIX, put children in their own session so stop can kill the whole tree.
+_POSIX_SESSION = {} if os.name == "nt" else {"start_new_session": True}
 
 _state_lock = threading.Lock()
 _worker_proc: subprocess.Popen | None = None
@@ -99,6 +122,31 @@ _gpu_name_cache: str | None = None
 _polish_active = False
 _polish_progress = {"phase": "idle", "percent": 0, "completed": 0, "total": 0, "updated_at": time.time()}
 _polish_cancel = threading.Event()
+_polish_start_lock = threading.Lock()
+
+
+def _watch_client_disconnect(sock, done: threading.Event) -> None:
+    """Cancel the running polish job once the browser that started it goes away.
+
+    /api/polish is one long synchronous request. When the page is closed or
+    reloaded the browser drops the TCP connection; before this watchdog the job
+    kept running to the end (holding _polish_active, so every new page got 409)
+    and then wrote its result into a dead socket.
+    """
+    while not done.wait(1.0):
+        try:
+            readable, _, errored = select.select([sock], [], [sock], 0)
+            if not readable and not errored:
+                continue
+            # Readable with no data (EOF) or an error means the peer is gone.
+            if not errored and sock.recv(1, socket.MSG_PEEK) != b"":
+                continue
+        except (OSError, ValueError):
+            pass
+        if not done.is_set():
+            _log_polish("client disconnected; cancelling polish job")
+            _polish_cancel.set()
+        return
 
 def _report_polish(phase: str, percent: int, completed: int = 0, total: int = 0,
                    detail: dict | None = None) -> None:
@@ -183,6 +231,12 @@ def _detect_gpu_name() -> str:
 
 
 def _find_ollama_exe() -> str | None:
+    env = os.getenv("SLOPTOTAL_OLLAMA_EXE")
+    if env and Path(env).is_file():
+        return env
+    bundled = WORK_DIR / "ollama" / "bin" / ("ollama.exe" if os.name == "nt" else "ollama")
+    if bundled.is_file():
+        return str(bundled)
     local_app = os.getenv("LOCALAPPDATA", "")
     if local_app:
         candidate = Path(local_app) / "Programs" / "Ollama" / "ollama.exe"
@@ -219,6 +273,7 @@ def _ensure_ollama_running(timeout: float = 15.0) -> bool:
         stderr=subprocess.DEVNULL,
         stdin=subprocess.DEVNULL,
         creationflags=_CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP,
+        **_POSIX_SESSION,
     )
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -378,7 +433,10 @@ def start_worker() -> tuple[str, dict]:
     sync_info = sync_from_server()
 
     env = os.environ.copy()
-    env["SLOPTOTAL_DEVICE"] = "cuda"
+    # cuda (default). On Linux the 27 fp32 engines (~12 GB) do not fit an 8 GB card
+    # (Windows spills to shared memory instead), so the Ubuntu node sets
+    # SLOPTOTAL_WORKER_DEVICE=cpu and keeps the GPU for the Ollama rewriter.
+    env["SLOPTOTAL_DEVICE"] = WORKER_DEVICE
     env["HF_HOME"] = str(MODELS_DIR)
     env["HF_ENDPOINT"] = "https://hf-mirror.com"
     env["HF_HUB_DISABLE_XET"] = "1"
@@ -416,6 +474,7 @@ def start_worker() -> tuple[str, dict]:
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
             creationflags=_CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP,
+            **_POSIX_SESSION,
         )
     _touch_activity()
     return "starting", sync_info
@@ -501,14 +560,19 @@ def stop_worker_and_unload() -> None:
                 except Exception:
                     pass
         else:
+            import signal
+
             try:
-                proc.terminate()
-                proc.wait(timeout=5)
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.wait(timeout=10)
             except Exception:
                 try:
-                    proc.kill()
+                    os.killpg(proc.pid, signal.SIGKILL)
                 except Exception:
-                    pass
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
 
     unload_ollama_model()
 
@@ -812,9 +876,11 @@ def _ensure_semantic() -> bool:
             subprocess.Popen(
                 [str(VENV_PYTHON), str(script)],
                 cwd=str(WORK_DIR),
+                env={**os.environ, "SLOPTOTAL_SEMANTIC_MODEL": str(SEMANTIC_MODEL_DIR)},
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                **_POSIX_SESSION,
             )
         except Exception:
             return False
@@ -1638,8 +1704,9 @@ class LauncherHandler(BaseHTTPRequestHandler):
                     "polish_model": _select_polish_model(gpu_info),
                     "bundle_version": _read_local_bundle_version(),
                     "work_dir": str(WORK_DIR),
+                    "worker_device": WORKER_DEVICE,
                     "semantic_enabled": SEMANTIC_ENABLED,
-                    "version": "2026.12.06",
+                    "version": "2026.12.08",
                 },
             )
             return
@@ -1716,7 +1783,6 @@ class LauncherHandler(BaseHTTPRequestHandler):
                     time_budget = float(req.get("time_budget", 1200) or 1200)
                 except (TypeError, ValueError):
                     time_budget = 1200.0
-                _polish_cancel.clear()
                 strength = None
                 if req.get("strength") is not None:
                     try:
@@ -1724,16 +1790,32 @@ class LauncherHandler(BaseHTTPRequestHandler):
                     except (TypeError, ValueError):
                         strength = None
                 global _polish_active
-                if _polish_active:
-                    self._send_json(409, {"error": "A local polish job is already running."})
+                with _polish_start_lock:
+                    busy = _polish_active
+                    if not busy:
+                        _polish_active = True
+                        _polish_cancel.clear()
+                if busy:
+                    if _polish_cancel.is_set():
+                        msg = ("上一个任务正在停止，请几秒后重试。 / "
+                               "The previous polish job is stopping; retry in a few seconds.")
+                    else:
+                        msg = ("本机已有一个润色任务在运行（可点「终止任务」停止）。 / "
+                               "A local polish job is already running (use Stop to cancel it).")
+                    self._send_json(409, {"error": msg, **_polish_progress})
                     return
                 _log_polish(
                     f"start chars={len(text)} threshold={threshold:g} "
                     f"mode={mode or 'auto'} rounds={max_rounds} cands={cands} "
                     f"strength={strength if strength is not None else 'default'}"
                 )
-                _polish_active = True
                 _report_polish("Queued", 2)
+                client_done = threading.Event()
+                threading.Thread(
+                    target=_watch_client_disconnect,
+                    args=(self.connection, client_done),
+                    daemon=True,
+                ).start()
                 try:
                     result = None
                     for _run in range(runs):
@@ -1765,6 +1847,7 @@ class LauncherHandler(BaseHTTPRequestHandler):
                         if attempt.get("after_score") is not None and attempt["after_score"] <= 25.0:
                             break  # already good; no need for more runs
                 finally:
+                    client_done.set()
                     _polish_active = False
                     _polish_progress.pop("detail", None)
                     _polish_progress.update(phase="idle", percent=100, updated_at=time.time())
@@ -1775,14 +1858,20 @@ class LauncherHandler(BaseHTTPRequestHandler):
                     f"note={result.get('after_score_note')} "
                     f"elapsed={time.monotonic() - job_started:.1f}s"
                 )
-                self._send_json(200, result)
+                try:
+                    self._send_json(200, result)
+                except OSError:
+                    _log_polish("client already gone; result not delivered")
             except Exception as e:
                 _log_polish(
                     f"FAILED chars={len(job_text)} "
                     f"elapsed={time.monotonic() - job_started:.1f}s error={e}"
                 )
                 _polish_progress.update(phase="failed", percent=0, updated_at=time.time())
-                self._send_json(500, {"error": f"Polish failed: {e}"})
+                try:
+                    self._send_json(500, {"error": f"Polish failed: {e}"})
+                except OSError:
+                    pass
             return
 
         if any(path.startswith(prefix) for prefix in PROXY_PREFIXES):

@@ -9,67 +9,54 @@ web frontend used at <https://sloptotal.mon1tr.com>.
 
 ```
 deai/
-├─ backend/                      local GPU daemon + installers
-│  ├─ gpu_launcher.py            zero-VRAM daemon (127.0.0.1:8090)
-│  ├─ semantic_server.py         optional semantic guard (127.0.0.1:8092)
-│  ├─ install.ps1 / install.sh   one-shot installer (worker + venv + Ollama model)
-│  ├─ start_launcher.ps1/.sh     start scripts
-│  ├─ requirements_semantic.txt
-│  ├─ Modelfile.example
-│  └─ docs/README_ZH.md|README_EN.md   full bilingual manual
+├─ backend/                      local GPU backend, split by OS (see backend/README.md)
+│  ├─ common/                    gpu_launcher.py · semantic_server.py · Modelfile · requirements-lock.txt · scripts/
+│  ├─ windows/                   install.ps1 · start_launcher.ps1
+│  ├─ ubuntu/                    install.sh · start_launcher.sh · sloptotal-gpu-launcher.service
+│  ├─ docs/README_ZH.md|README_EN.md   full bilingual manual
+│  └─ build_packages.py          builds SlopTotal-Backend-Windows-*.zip / -Ubuntu-*.tar.gz
 ├─ frontend/                     server-side web overrides
 │  ├─ wake_proxy.py              zero-wake proxy serving shells + static files
 │  ├─ export_shells.py           renders Jinja templates to static shells
 │  ├─ deploy.sh                  render + restart + verify (run on the server)
 │  ├─ templates/                 base / polish / download / guide
-│  └─ static/js/                 i18n / compute / polish
+│  └─ static/js/                 i18n / compute / polish / download
 ├─ docs/DEPLOYMENT.md            server & client deployment notes
-├─ log/CHANGELOG.md              project changelog (also in ../log)
+├─ log/CHANGELOG.md              project changelog
 └─ README.md
 ```
 
 ## Backend quick start / 后端快速开始
 
-### Option A — bundle zip (no git)
+Pick your OS on <https://sloptotal.mon1tr.com/download> (Cloudreve, Google Drive, Baidu Netdisk
+or a direct link), or install from this repository:
 
-Download `SlopTotal-Local-GPU-Backend.zip` from
-<https://sloptotal.mon1tr.com/download> (or the Google Drive folder), unzip, then:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1
-```
-
-### Option B — git clone (recommended)
+在下载页按系统选择版本与下载渠道，或直接从本仓库安装：
 
 ```powershell
-git clone git@github.com:Collazure/deai.git
-cd deai\backend
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -DownloadModel
-powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1
+# Windows
+git clone https://github.com/Collazure/deai.git
+powershell -ExecutionPolicy Bypass -File .\deai\backend\windows\install.ps1 -DownloadModel
+powershell -ExecutionPolicy Bypass -File $env:USERPROFILE\SlopTotal\start_launcher.ps1
 ```
-
-Linux / macOS:
 
 ```bash
-git clone git@github.com:Collazure/deai.git
-cd deai/backend
-bash install.sh --download-model
-./start_launcher.sh
+# Ubuntu / Linux (no sudo; Ollama + Python 3.12 handled by the installer)
+git clone https://github.com/Collazure/deai.git
+bash deai/backend/ubuntu/install.sh --download-model --engine-models --service
 ```
 
-The installer clones the detection worker, builds its virtualenv, verifies the quantised
-rewrite model (GGUF) and creates the Ollama model `sloptotal-deai-bilingual`.
-It does **not** download model weights: put the GGUF in `models_gguf/` and the 27-engine
-cache in `models/` (see `backend/docs/README_EN.md`).
+The installers clone the detection worker, build its venv from the pinned
+`requirements-lock.txt` (torch 2.11.0+cu128), verify the GGUF and create the Ollama model
+`sloptotal-deai-bilingual`. Details: `backend/README.md`, `backend/docs/README_EN.md`.
 
-安装脚本会克隆 27 引擎 worker、创建虚拟环境、校验并导入 GGUF 模型；模型权重需自行放入
-`models_gguf/` 与 `models/`（详见 `backend/docs/README_ZH.md`）。
+安装脚本会克隆 worker、按锁定版本创建虚拟环境、校验 GGUF 并导入 Ollama；详见
+`backend/README.md` 与 `backend/docs/README_ZH.md`。
 
 Verify / 验证:
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:8090/launcher/status
+```bash
+curl http://127.0.0.1:8090/launcher/status
 ```
 
 ## Frontend deploy / 前端部署
@@ -97,6 +84,6 @@ results. The Docker container stays in `Created` state (scale-to-zero preserved)
 ## Git workflow / 协作约定
 
 - `main` is the deployable branch.
-- Backend changes: bump `backend/gpu_launcher.py` `version` in `/launcher/status`, update `log/CHANGELOG.md`.
+- Backend changes: bump `backend/common/gpu_launcher.py` `version` in `/launcher/status`, update `log/CHANGELOG.md`.
 - Frontend changes: edit `frontend/`, run `deploy.sh` on the server, add an entry to `log/CHANGELOG.md`.
 - Never commit model weights (`.gguf`), `models/`, virtualenvs or secrets — see `.gitignore`.

@@ -4,14 +4,14 @@
 
 | Item | Value |
 | --- | --- |
-| Launcher | `backend/gpu_launcher.py`, stdlib only, `http://127.0.0.1:8090` |
+| Launcher | `backend/common/gpu_launcher.py`, stdlib only, `http://127.0.0.1:8090` |
 | Worker | `sloptotal/` (upstream pablocaeg/sloptotal) + `sloptotal/venv`, `127.0.0.1:8091` |
-| Semantic guard | `backend/semantic_server.py`, `127.0.0.1:8092` (optional) |
+| Semantic guard | `backend/common/semantic_server.py`, `127.0.0.1:8092` (optional) |
 | Rewrite model | Ollama `sloptotal-deai-bilingual` (GGUF Q4_K_M) |
 | Engine cache | `models/` (HF cache, `HF_HOME`) |
 | Working dir | auto-detected from the script location; override with `SLOPTOTAL_HOME` |
 
-Install: `install.ps1` / `install.sh` → start `start_launcher.ps1` / `start_launcher.sh`.
+Install: `backend/windows/install.ps1` / `backend/ubuntu/install.sh` → start `start_launcher.ps1` / `start_launcher.sh` (Ubuntu: `--service` for a systemd --user unit).
 
 Health check: `GET /launcher/status` returns `launcher`, `worker_state`, `work_dir`,
 `polish_model`, `bundle_version`, `version`.
@@ -47,9 +47,9 @@ want to check the static pages — the detector route wakes the container. Never
 
 ## 3. Release checklist / 发布检查
 
-1. `python -m py_compile backend/gpu_launcher.py backend/semantic_server.py`
+1. `python -m py_compile backend/common/gpu_launcher.py backend/common/semantic_server.py`
 2. `node --check frontend/static/js/*.js`
-3. rebuild `SlopTotal-Local-GPU-Backend.zip` from `backend/` (scripts + docs only)
+3. rebuild the packages: `python backend/build_packages.py` (-> `dist/SlopTotal-Backend-Windows-*.zip`, `dist/SlopTotal-Backend-Ubuntu-*.tar.gz`)
 4. upload zip to `/home/sloptotal/web/static/downloads/` and the Drive folder
 5. `bash frontend/deploy.sh`
 6. append an entry to `log/CHANGELOG.md` (and `../log/CHANGELOG.md` on the workstation)

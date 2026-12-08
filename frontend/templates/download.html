@@ -8,155 +8,112 @@
     </section>
 
     <div class="measure docs-content">
-        <!-- ================= English ================= -->
+        <!-- 1. OS picker + packages: rendered by download.js from /static/downloads/manifest.json (not in git) -->
+        <article class="st-panel docs-article docs-article--featured" id="editions" data-manifest="/static/downloads/manifest.json">
+            <h2 data-i18n="download_page.pick_title">1. Choose your system and version</h2>
+            <p class="docs-note" data-i18n="download_page.pick_lead">Your system is pre-selected. Every version lists all download routes — pick the one that is fastest for you.</p>
+            <div id="os-tabs" class="st-inline-row" role="tablist" style="flex-wrap:wrap;gap:8px;margin:12px 0"></div>
+            <div id="edition-body" class="st-stack">
+                <p class="docs-note" data-i18n="download_page.baidu_loading">Loading download links…</p>
+            </div>
+        </article>
+
+        <!-- 2. Routes -->
         <div class="docs-lang" data-doc-lang="en">
-            <article class="st-panel docs-article docs-article--featured">
-                <span class="polish-card__badge">Starter bundle · 2026-12-06</span>
-                <h2>1. Bundle (required)</h2>
+            <article class="st-panel docs-article" id="routes">
+                <h2>2. Download routes</h2>
                 <table class="docs-table">
-                    <thead><tr><th>File</th><th>Size</th><th>Contents</th></tr></thead>
+                    <thead><tr><th>Route</th><th>Best for</th><th>Notes</th></tr></thead>
                     <tbody>
-                        <tr>
-                            <td><code>SlopTotal-Local-GPU-Backend.zip</code></td>
-                            <td>29 KB</td>
-                            <td>daemon, semantic service, README (EN/ZH), start scripts, Modelfile template</td>
-                        </tr>
+                        <tr><td><strong>Direct link</strong> (this site)</td><td>small backend packages</td><td>one click, no sign-in</td></tr>
+                        <tr><td><strong>Our cloud drive</strong> (Cloudreve · nas.mon1tr.com)</td><td>everything, incl. the 15.5 GB portable package and the GGUF</td><td>no sign-in; open the share and go into <code>windows/</code>, <code>ubuntu/</code> or <code>models/</code></td></tr>
+                        <tr><td><strong>Google Drive</strong></td><td>users outside mainland China</td><td>needs access to Google</td></tr>
+                        <tr><td><strong>Baidu Netdisk</strong></td><td>mainland China, Windows portable package</td><td>8 volumes of 2 GB; the client is faster than the browser</td></tr>
+                        <tr><td><strong>GitHub</strong></td><td>developers</td><td><code>git clone https://github.com/Collazure/deai.git</code></td></tr>
                     </tbody>
                 </table>
-                <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
-                    <a class="st-btn st-btn--primary" href="/static/downloads/SlopTotal-Local-GPU-Backend.zip" download>Download .zip</a>
-                    <a class="st-btn st-btn--secondary" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">Models on Google Drive →</a>
-                    <a class="st-btn st-btn--ghost" href="#baidu-package">Baidu Netdisk package ↓</a>
-                    <a class="st-btn st-btn--ghost" href="#direct-package">Our cloud drive ↓</a>
-                </div>
-                <p class="docs-note">The zip alone cannot run — it contains no models and no worker environment. See section 2.</p>
-            </article>
-
-            <article class="st-panel docs-article">
-                <h2>2. What a full install needs</h2>
-                <table class="docs-table">
-                    <thead><tr><th>Component</th><th>Size</th><th>Source</th></tr></thead>
-                    <tbody>
-                        <tr><td>Worker source <code>sloptotal\</code></td><td>~0.1 GB</td><td><code>git clone</code></td></tr>
-                        <tr><td>Worker venv</td><td>~4.3 GB</td><td><code>pip install -r requirements.txt</code> (not shippable)</td></tr>
-                        <tr><td>27-engine model cache <code>models\</code></td><td>11.2 GB</td><td>auto-download on first run (HF mirror)</td></tr>
-                        <tr><td>Rewrite model GGUF</td><td>4.4 GB</td><td>Drive: <a href="https://drive.google.com/file/d/1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l/view" target="_blank" rel="noopener"><code>sloptotal-deai-bilingual-q4_k_m.gguf</code></a></td></tr>
-                        <tr><td>Semantic model (optional)</td><td>0.45 GB</td><td>Drive → <code>models\multilingual-minilm\</code></td></tr>
-                    </tbody>
-                </table>
-                <p class="docs-note">Total ≈ 16 GB. The venv is OS- and CUDA-specific, so it is built locally rather than downloaded.</p>
-            </article>
-
-            <article class="st-panel docs-article">
-                <h2>3. Install</h2>
-                <ol>
-                    <li>Unzip to any folder, e.g. <code>D:\SlopTotal</code>. The launcher auto-detects its folder; to pin another one set <code>[Environment]::SetEnvironmentVariable("SLOPTOTAL_HOME","E:\SlopTotal","User")</code> before starting.</li>
-                    <li><code>git clone https://github.com/pablocaeg/sloptotal.git</code> → <code>py -3.12 -m venv sloptotal\venv</code> → <code>pip install -r sloptotal\requirements.txt</code>.</li>
-                    <li>Copy the GGUF into <code>models_gguf\</code>; <code>ollama create sloptotal-deai-bilingual -f Modelfile</code>; set <code>POLISH_MODEL=sloptotal-deai-bilingual</code>.</li>
-                    <li>Set <code>HF_HOME=&lt;folder&gt;\models</code> and place the engine cache there.</li>
-                    <li>Run <code>start_launcher.ps1</code> (Linux: <code>./start_launcher.sh</code>); check <code>http://127.0.0.1:8090/launcher/status</code>.</li>
-                    <li>On this site: <em>Compute → Local GPU</em>, keep <code>http://127.0.0.1:8090</code>.</li>
-                </ol>
-                <p class="docs-note">Details: <a href="/guide#local-gpu">deployment guide →</a> · <code>README_EN.md</code> in the zip.</p>
-            </article>
-
-            <article class="st-panel docs-article">
-                <h2>4. Install from GitHub</h2>
-                <pre class="docs-code"><code>git clone git@github.com:Collazure/deai.git
-cd deai/backend
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
-                <p class="docs-note">Linux / macOS: <code>bash install.sh &amp;&amp; ./start_launcher.sh</code> ·
-                    <a href="https://github.com/Collazure/deai" target="_blank" rel="noopener">github.com/Collazure/deai</a></p>
+                <p class="docs-note">Always compare the SHA256 shown on this page (hover to see the full hash) with the downloaded file.</p>
             </article>
         </div>
-
-        <!-- ================= 中文 ================= -->
         <div class="docs-lang" data-doc-lang="zh" hidden>
-            <article class="st-panel docs-article docs-article--featured">
-                <span class="polish-card__badge">启动包 · 2026-12-06</span>
-                <h2>1. 启动包（必需）</h2>
+            <article class="st-panel docs-article" id="routes-zh">
+                <h2>2. 下载渠道说明</h2>
                 <table class="docs-table">
-                    <thead><tr><th>文件</th><th>大小</th><th>内容</th></tr></thead>
+                    <thead><tr><th>渠道</th><th>适合</th><th>说明</th></tr></thead>
                     <tbody>
-                        <tr>
-                            <td><code>SlopTotal-Local-GPU-Backend.zip</code></td>
-                            <td>29 KB</td>
-                            <td>守护端、语义服务、双语说明、启动脚本、Modelfile 模板</td>
-                        </tr>
+                        <tr><td><strong>本站直链</strong></td><td>小体积后端包</td><td>点击即下载，无需登录</td></tr>
+                        <tr><td><strong>本站网盘</strong>（Cloudreve · nas.mon1tr.com）</td><td>全部文件，含 15.5 GB 便携包与 GGUF 模型</td><td>无需登录；打开分享后进入 <code>windows/</code>、<code>ubuntu/</code> 或 <code>models/</code> 文件夹</td></tr>
+                        <tr><td><strong>Google Drive</strong></td><td>海外用户</td><td>需能访问 Google</td></tr>
+                        <tr><td><strong>百度网盘</strong></td><td>国内用户下载 Windows 便携包</td><td>8 个 2 GB 分卷；客户端比网页快</td></tr>
+                        <tr><td><strong>GitHub</strong></td><td>开发者</td><td><code>git clone https://github.com/Collazure/deai.git</code></td></tr>
                     </tbody>
                 </table>
-                <div class="st-inline-row" style="flex-wrap:wrap;gap:10px;margin-top:12px">
-                    <a class="st-btn st-btn--primary" href="/static/downloads/SlopTotal-Local-GPU-Backend.zip" download>下载 .zip</a>
-                    <a class="st-btn st-btn--secondary" href="https://drive.google.com/drive/folders/1COoUouOslo2kxqVf6CWpnFaeVwHoxn9B" target="_blank" rel="noopener">模型（Google Drive）→</a>
-                    <a class="st-btn st-btn--ghost" href="#baidu-package">百度网盘一键包 ↓</a>
-                    <a class="st-btn st-btn--ghost" href="#direct-package">本站网盘下载 ↓</a>
-                </div>
-                <p class="docs-note">仅靠这个 zip 无法运行：不含模型，也不含 worker 运行环境。见第 2 节。</p>
-            </article>
-
-            <article class="st-panel docs-article">
-                <h2>2. 完整运行还需要什么</h2>
-                <table class="docs-table">
-                    <thead><tr><th>组件</th><th>大小</th><th>获取方式</th></tr></thead>
-                    <tbody>
-                        <tr><td>worker 源码 <code>sloptotal\</code></td><td>约 0.1 GB</td><td><code>git clone</code></td></tr>
-                        <tr><td>worker 虚拟环境</td><td>约 4.3 GB</td><td><code>pip install -r requirements.txt</code>（不适合打包分发）</td></tr>
-                        <tr><td>27 引擎模型缓存 <code>models\</code></td><td>11.2 GB</td><td>首次运行自动下载（HF 镜像）</td></tr>
-                        <tr><td>改写模型 GGUF</td><td>4.4 GB</td><td>Drive：<a href="https://drive.google.com/file/d/1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l/view" target="_blank" rel="noopener"><code>sloptotal-deai-bilingual-q4_k_m.gguf</code></a></td></tr>
-                        <tr><td>语义模型（可选）</td><td>0.45 GB</td><td>Drive → <code>models\multilingual-minilm\</code></td></tr>
-                    </tbody>
-                </table>
-                <p class="docs-note">合计约 16 GB。虚拟环境与本机操作系统、CUDA 绑定，需本地创建，不能直接下载。</p>
-            </article>
-
-            <article class="st-panel docs-article">
-                <h2>3. 安装</h2>
-                <ol>
-                    <li>解压到任意目录，如 <code>D:\SlopTotal</code>。守护端按自身位置自动定位；要固定到其他目录，启动前设置 <code>[Environment]::SetEnvironmentVariable("SLOPTOTAL_HOME","E:\SlopTotal","User")</code>。</li>
-                    <li><code>git clone https://github.com/pablocaeg/sloptotal.git</code> → <code>py -3.12 -m venv sloptotal\venv</code> → <code>pip install -r sloptotal\requirements.txt</code>。</li>
-                    <li>GGUF 放入 <code>models_gguf\</code>；<code>ollama create sloptotal-deai-bilingual -f Modelfile</code>；设置 <code>POLISH_MODEL=sloptotal-deai-bilingual</code>。</li>
-                    <li>设置 <code>HF_HOME=&lt;目录&gt;\models</code>，把引擎模型缓存放进去。</li>
-                    <li>运行 <code>start_launcher.ps1</code>（Linux：<code>./start_launcher.sh</code>）；检查 <code>http://127.0.0.1:8090/launcher/status</code>。</li>
-                    <li>在本站：<em>算力配置 → 本地 GPU</em>，地址保持 <code>http://127.0.0.1:8090</code>。</li>
-                </ol>
-                <p class="docs-note">详细步骤：<a href="/guide#local-gpu-zh">部署指引 →</a> · 压缩包内 <code>README_ZH.md</code>。</p>
-            </article>
-
-            <article class="st-panel docs-article">
-                <h2>4. 通过 GitHub 安装</h2>
-                <pre class="docs-code"><code>git clone git@github.com:Collazure/deai.git
-cd deai/backend
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
-                <p class="docs-note">Linux / macOS：<code>bash install.sh &amp;&amp; ./start_launcher.sh</code> ·
-                    <a href="https://github.com/Collazure/deai" target="_blank" rel="noopener">github.com/Collazure/deai</a></p>
+                <p class="docs-note">下载后请核对本页列出的 SHA256（鼠标悬停可看完整值）。</p>
             </article>
         </div>
 
-        <!-- Volatile download data lives in /static/downloads/manifest.json (not in git) -->
-        <article class="st-panel docs-article" id="baidu-package" data-manifest="/static/downloads/manifest.json">
-            <h2 data-i18n="download_page.baidu_title">5. One-click package (Baidu Netdisk)</h2>
-            <p data-i18n="download_page.baidu_lead">Split volumes, ~2 GB each, with SHA256 checksums.</p>
-            <div id="baidu-package-body" class="st-stack">
-                <p class="docs-note" data-i18n="download_page.baidu_loading">Loading download links…</p>
-            </div>
-        </article>
-
-        <!-- Direct mirror: same volumes served from our own server (dl.mon1tr.com via the Tokyo gateway).
-             Cloudreve share URLs / on-off switch live in manifest.json "direct" (not in git). -->
-        <article class="st-panel docs-article" id="direct-package" data-manifest="/static/downloads/manifest.json">
-            <h2 data-i18n="download_page.direct_title">6. Our cloud drive (Cloudreve)</h2>
-            <p data-i18n="download_page.direct_lead">The same volumes, hosted on our own Cloudreve drive (nas.mon1tr.com) — open the share page and download, no sign-in or client needed.</p>
-            <div id="direct-package-body" class="st-stack">
-                <p class="docs-note" data-i18n="download_page.baidu_loading">Loading download links…</p>
-            </div>
-        </article>
+        <!-- 3. Install, per OS (shown for the selected tab) -->
+        <div class="docs-lang" data-doc-lang="en">
+            <article class="st-panel docs-article" data-os="windows">
+                <h2>3. Install on Windows</h2>
+                <p><strong>Portable package</strong> (models included): verify SHA256, extract with 7-Zip, install Python 3.12 and Ollama, then run <code>start_launcher.ps1</code> in the extracted folder.</p>
+                <p><strong>Backend package</strong> (small; downloads the rest):</p>
+                <pre class="docs-code"><code>Expand-Archive SlopTotal-Backend-Windows-*.zip -DestinationPath D:\
+cd D:\SlopTotal-Backend-Windows-*
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -DownloadModel
+powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
+                <p class="docs-note">Needs Python 3.12, Git and Ollama for Windows. The installer builds the worker venv from pinned versions (torch 2.11.0+cu128) and imports the GGUF into Ollama. Engine models download on first run (hf-mirror.com).</p>
+            </article>
+            <article class="st-panel docs-article" data-os="ubuntu" hidden>
+                <h2>3. Install on Ubuntu / Linux</h2>
+                <pre class="docs-code"><code>tar xzf SlopTotal-Backend-Ubuntu-*.tar.gz
+cd SlopTotal-Backend-Ubuntu-*
+bash install.sh --download-model --engine-models --service</code></pre>
+                <ul>
+                    <li>No sudo: Ollama is downloaded into <code>./ollama</code> if it is not installed, Python 3.12 comes from <code>PATH</code> or <code>uv</code>.</li>
+                    <li><code>--download-model</code> fetches the GGUF; if you already downloaded it from our cloud drive, put it in <code>models_gguf/</code> and drop the flag.</li>
+                    <li><code>--service</code> installs a <code>systemd --user</code> unit, so the launcher starts at login and idles at 0 MB VRAM.</li>
+                    <li>Needs an NVIDIA driver with CUDA 12.8 (≥ 570), <code>git</code>, <code>curl</code>, <code>zstd</code>.</li>
+                </ul>
+            </article>
+            <article class="st-panel docs-article">
+                <h2>4. Connect</h2>
+                <p>Check <code>http://127.0.0.1:8090/launcher/status</code>, then on this site open <em>Compute → Local GPU</em> and keep <code>http://127.0.0.1:8090</code>. Details: <a href="/guide#local-gpu">deployment guide →</a></p>
+            </article>
+        </div>
+        <div class="docs-lang" data-doc-lang="zh" hidden>
+            <article class="st-panel docs-article" data-os="windows">
+                <h2>3. Windows 安装</h2>
+                <p><strong>完整便携包</strong>（含模型）：核对 SHA256 后用 7-Zip 解压，安装 Python 3.12 与 Ollama，在解压目录运行 <code>start_launcher.ps1</code>。</p>
+                <p><strong>后端包</strong>（体积小，其余自动下载）：</p>
+                <pre class="docs-code"><code>Expand-Archive SlopTotal-Backend-Windows-*.zip -DestinationPath D:\
+cd D:\SlopTotal-Backend-Windows-*
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -DownloadModel
+powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
+                <p class="docs-note">需要 Python 3.12、Git 与 Windows 版 Ollama。安装脚本按锁定版本（torch 2.11.0+cu128）创建 worker 环境并把 GGUF 导入 Ollama；引擎模型首次运行时从 hf-mirror.com 自动下载。</p>
+            </article>
+            <article class="st-panel docs-article" data-os="ubuntu" hidden>
+                <h2>3. Ubuntu / Linux 安装</h2>
+                <pre class="docs-code"><code>tar xzf SlopTotal-Backend-Ubuntu-*.tar.gz
+cd SlopTotal-Backend-Ubuntu-*
+bash install.sh --download-model --engine-models --service</code></pre>
+                <ul>
+                    <li>无需 sudo：未安装 Ollama 时自动下载到 <code>./ollama</code>；Python 3.12 取自 <code>PATH</code> 或 <code>uv</code>。</li>
+                    <li><code>--download-model</code> 自动下载 GGUF；若已从本站网盘下载，放进 <code>models_gguf/</code> 并去掉该参数即可。</li>
+                    <li><code>--service</code> 安装 <code>systemd --user</code> 服务，登录后自动启动，待机 0 MB 显存。</li>
+                    <li>需要支持 CUDA 12.8 的 NVIDIA 驱动（≥ 570）以及 <code>git</code>、<code>curl</code>、<code>zstd</code>。</li>
+                </ul>
+            </article>
+            <article class="st-panel docs-article">
+                <h2>4. 连接本站</h2>
+                <p>访问 <code>http://127.0.0.1:8090/launcher/status</code> 确认在线，然后在本站 <em>算力配置 → 本地 GPU</em> 保持 <code>http://127.0.0.1:8090</code>。详见 <a href="/guide#local-gpu-zh">部署指引 →</a></p>
+            </article>
+        </div>
     </div>
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/download.js?v=20261208b"></script>
+<script src="/static/js/download.js?v=20261208c"></script>
 <script>
 (function () {
     function syncDocLang() {

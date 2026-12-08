@@ -16,7 +16,7 @@ VRAM after 10 minutes of inactivity.
 ├─ semantic_server.py         optional semantic guard service (127.0.0.1:8092)
 ├─ start_launcher.ps1         Windows start script
 ├─ start_launcher.sh          Linux / macOS start script
-├─ Modelfile.example          Ollama model definition template
+├─ Modelfile                  Ollama model definition template
 ├─ requirements_semantic.txt  semantic service deps (torch / transformers)
 ├─ models\
 │  ├─ multilingual-minilm\    optional semantic model (paraphrase-multilingual-MiniLM-L12-v2)
@@ -85,7 +85,6 @@ code and learned calibration weights from `/api/sync/bundle.tar.gz`.
 Get-FileHash .\models_gguf\sloptotal-deai-bilingual-q4_k_m.gguf -Algorithm SHA256
 
 # 3) create the Ollama model
-Copy-Item Modelfile.example Modelfile
 ollama create sloptotal-deai-bilingual -f Modelfile
 
 # 4) make it the daemon's default rewriter
