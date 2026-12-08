@@ -42,7 +42,18 @@
         return e;
     }
 
+    function muted(text) {
+        var s = el("span", null, text);
+        s.style.cssText = "font-size:12px;opacity:.7;line-height:1.4";
+        return s;
+    }
+
     function detectOs(editions) {
+        // ?os=windows|ubuntu wins (shareable links), then the saved choice, then the UA.
+        try {
+            var q = new URLSearchParams(location.search).get("os");
+            if (q && editions[q]) return q;
+        } catch (e) {}
         try {
             var saved = localStorage.getItem(OS_KEY);
             if (saved && editions[saved]) return saved;
@@ -94,12 +105,7 @@
         if (src.path) hint.push((zh ? "进入 " : "open ") + src.path);
         var n = pick(src, "note", zh);
         if (n) hint.push(n);
-        if (hint.length) {
-            var h = el("span", "docs-note", hint.join(" · "));
-            h.style.margin = "0";
-            h.style.fontSize = "12px";
-            wrap.appendChild(h);
-        }
+        if (hint.length) wrap.appendChild(muted(hint.join(" · ")));
         return wrap;
     }
 
@@ -112,7 +118,7 @@
         head.style.cssText = "display:flex;flex-wrap:wrap;align-items:baseline;gap:10px";
         head.appendChild(el("h3", null, pick(pkg, "title", zh)));
         var total = (pkg.files || []).reduce(function (s, f) { return s + (f.size || 0); }, 0);
-        if (total) head.appendChild(el("span", "docs-note", fmtSize(total)));
+        if (total) head.appendChild(muted(fmtSize(total)));
         var badge = pick(pkg, "badge", zh);
         if (badge) head.appendChild(el("span", "polish-card__badge", badge));
         card.appendChild(head);
