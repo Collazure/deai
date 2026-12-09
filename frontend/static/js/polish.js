@@ -12,12 +12,17 @@
     var noThinkChk = document.getElementById("polish-no-think");
     var parallelChk = document.getElementById("polish-parallel");
     var pivotChk = document.getElementById("polish-pivot");
+    var restructureChk = document.getElementById("polish-restructure");
     var crossModelChk = document.getElementById("polish-cross-model");
     var crossModelWrap = document.getElementById("polish-cross-model-wrap");
     var registerSel = document.getElementById("polish-register");
+    var anchorsInput = document.getElementById("polish-anchors-input");
+    var anchorsExtractBtn = document.getElementById("polish-anchors-extract");
+    var anchorsClearBtn = document.getElementById("polish-anchors-clear");
+    var slopScanBtn = document.getElementById("polish-slop-scan-btn");
+    var slopRecheckBtn = document.getElementById("polish-slop-recheck-btn");
+    var slopPanel = document.getElementById("polish-slop-panel");
     var beforePill = document.getElementById("polish-before-pill");
-    var strengthRange = document.getElementById("polish-strength-range");
-    var strengthNum = document.getElementById("polish-strength-num");
     var strengthLabel = document.getElementById("polish-strength-label");
     var strengthPresets = document.getElementById("polish-strength-presets");
     var runsSel = document.getElementById("polish-runs");
@@ -25,7 +30,7 @@
 
     var OPTS_KEY = "sloptotal:polish_opts_v1";
     function loadPolishOpts() {
-        var def = { noThink: true, parallel: true, pivot: true, crossModel: false, register: "auto" };
+        var def = { noThink: true, parallel: true, pivot: true, restructure: false, crossModel: false, register: "auto" };
         try {
             var raw = localStorage.getItem(OPTS_KEY);
             if (raw) return Object.assign(def, JSON.parse(raw));
@@ -37,6 +42,7 @@
             noThink: noThinkChk ? !!noThinkChk.checked : true,
             parallel: parallelChk ? !!parallelChk.checked : true,
             pivot: pivotChk ? !!pivotChk.checked : true,
+            restructure: restructureChk ? !!restructureChk.checked : false,
             crossModel: crossModelChk ? !!crossModelChk.checked : false,
             register: registerSel ? registerSel.value : "auto"
         };
@@ -48,6 +54,7 @@
             noThink: noThinkChk ? !!noThinkChk.checked : true,
             parallel: parallelChk ? !!parallelChk.checked : true,
             pivot: pivotChk ? !!pivotChk.checked : true,
+            restructure: restructureChk ? !!restructureChk.checked : false,
             crossModel: crossModelChk ? !!crossModelChk.checked : false,
             register: registerSel ? registerSel.value : "auto"
         };
@@ -57,39 +64,47 @@
         if (noThinkChk) { noThinkChk.checked = opts.noThink; noThinkChk.addEventListener("change", savePolishOpts); }
         if (parallelChk) { parallelChk.checked = opts.parallel; parallelChk.addEventListener("change", savePolishOpts); }
         if (pivotChk) { pivotChk.checked = opts.pivot; pivotChk.addEventListener("change", savePolishOpts); }
+        if (restructureChk) { restructureChk.checked = !!opts.restructure; restructureChk.addEventListener("change", savePolishOpts); }
         if (crossModelChk) { crossModelChk.checked = opts.crossModel; crossModelChk.addEventListener("change", savePolishOpts); }
         if (registerSel) { registerSel.value = opts.register || "auto"; registerSel.addEventListener("change", savePolishOpts); }
     })();
 
-    // ---- 0-1 constraint strength: safe (0) -> balanced (0.55) -> strong (1) ----
+    // ---- Discrete 3-level constraint strength: Safe (0.2) / Balanced (0.55) / Strong (0.85) ----
     var STRENGTH_KEY = "sloptotal:polish_strength";
     var DEFAULT_STRENGTH = 0.55;
-    function clampStrength(v) {
+    var STRENGTH_LEVELS = [0.2, 0.55, 0.85];
+    var currentStrength = DEFAULT_STRENGTH;
+    function snapStrength(v) {
         var n = Number(v);
         if (!isFinite(n)) return DEFAULT_STRENGTH;
-        return Math.max(0, Math.min(1, n));
+        var best = STRENGTH_LEVELS[1];
+        var bestDist = Infinity;
+        STRENGTH_LEVELS.forEach(function (lvl) {
+            var d = Math.abs(lvl - n);
+            if (d < bestDist) { bestDist = d; best = lvl; }
+        });
+        return best;
     }
     function getStrength() {
-        return clampStrength(strengthNum ? strengthNum.value : DEFAULT_STRENGTH);
+        return currentStrength;
     }
     function strengthModeLabel(v) {
         var zh = polishLang() === "zh";
-        if (v <= 0.35) return zh ? "安全" : "Safe";
-        if (v >= 0.70) return zh ? "强力" : "Strong";
-        return zh ? "平衡" : "Balanced";
+        if (v <= 0.35) return zh ? "轻度" : "Safe";
+        if (v >= 0.70) return zh ? "重度" : "Strong";
+        return zh ? "中度" : "Balanced";
     }
     function strengthHint(v) {
         var zh = polishLang() === "zh";
-        if (v <= 0.35) return zh ? "改动最少，优先保真" : "minimal edits, fidelity first";
-        if (v >= 0.70) return zh ? "重组更激进，仍锁事实" : "bolder restructuring, facts locked";
-        return zh ? "默认平衡档" : "default balance";
+        if (v <= 0.35) return zh ? "保原文骨架，只洗套话与微调句长" : "keep structure, wash clichés only";
+        if (v >= 0.70) return zh ? "允许重排句序与结构，仍锁事实" : "reorder sentences boldly, facts locked";
+        return zh ? "默认平衡档，可合并/拆分句子（±20%）" : "default balance, merge/split clauses (±20%)";
     }
     function applyStrength(v, persist) {
-        var s = Math.round(clampStrength(v) * 100) / 100;
-        if (strengthRange) strengthRange.value = String(s);
-        if (strengthNum) strengthNum.value = String(s);
+        var s = snapStrength(v);
+        currentStrength = s;
         if (strengthLabel) {
-            strengthLabel.textContent = strengthModeLabel(s) + " · " + s.toFixed(2) + " · " + strengthHint(s);
+            strengthLabel.textContent = strengthModeLabel(s) + " · " + strengthHint(s);
         }
         if (strengthPresets) {
             Array.prototype.forEach.call(strengthPresets.querySelectorAll("button[data-strength]"), function (btn) {
@@ -108,17 +123,130 @@
         var saved = null;
         try { saved = localStorage.getItem(STRENGTH_KEY); } catch (e) {}
         applyStrength(saved !== null ? saved : DEFAULT_STRENGTH, false);
-        if (strengthRange) {
-            strengthRange.addEventListener("input", function () { applyStrength(strengthRange.value, true); });
-        }
-        if (strengthNum) {
-            strengthNum.addEventListener("change", function () { applyStrength(strengthNum.value, true); });
-        }
         if (strengthPresets) {
             Array.prototype.forEach.call(strengthPresets.querySelectorAll("button[data-strength]"), function (btn) {
                 btn.addEventListener("click", function () { applyStrength(btn.getAttribute("data-strength"), true); });
             });
         }
+    }
+
+    // ---- Keyword Anchors & Pure-JS AI Fingerprint Scanner (Section 01 & 07) ----
+    function parseAnchors() {
+        if (!anchorsInput || !anchorsInput.value) return [];
+        var parts = anchorsInput.value.split(/[,，、;；\n]+/);
+        var out = [];
+        parts.forEach(function (item) {
+            var t = item.trim();
+            if (t.length >= 2 && out.indexOf(t) === -1) out.push(t);
+        });
+        return out.slice(0, 12);
+    }
+
+    function autoExtractAnchors(text) {
+        var t = String(text || "");
+        var found = [];
+        function addTerm(s) {
+            var clean = String(s || "").trim();
+            if (clean.length < 2 || clean.length > 24 || found.indexOf(clean) !== -1) return;
+            if (/^(综上所述|值得注意的是|不仅如此|与此同时|然而|从而|研究表明|首先|其次|最后|一方面|另一方面)$/.test(clean)) return;
+            found.push(clean);
+        }
+        var m;
+        var reBook = /《([^《》]{2,20})》/g;
+        while ((m = reBook.exec(t)) !== null) addTerm(m[1]);
+        var reQuote = /[“"]([^“”"]{2,12})[”"]/g;
+        while ((m = reQuote.exec(t)) !== null) addTerm(m[1]);
+        var freq = {};
+        var reTerms = /[\u4e00-\u9fff]{3,6}|[A-Za-z][A-Za-z0-9\-]{2,14}/g;
+        while ((m = reTerms.exec(t)) !== null) {
+            var w = m[0];
+            freq[w] = (freq[w] || 0) + 1;
+        }
+        Object.keys(freq)
+            .filter(function (w) { return freq[w] >= 2; })
+            .sort(function (a, b) { return freq[b] - freq[a] || b.length - a.length; })
+            .slice(0, 10)
+            .forEach(addTerm);
+        return found.slice(0, 10);
+    }
+
+    function scanAiFingerprints(text) {
+        var t = String(text || "").trim();
+        var zh = polishLang() === "zh";
+        var rules = [
+            { cat: zh ? "纯填充删词" : "Filler adverbs", re: /(?:极大地|深刻地|显著地|全面地|有效地|进一步|持续|不可忽视|毋庸置疑|众所周知|显而易见|总的来说)/g, hint: zh ? "建议直接删除，不损失信息量" : "Delete directly; carries no information" },
+            { cat: zh ? "AI 高频过渡套话" : "Stock transitions", re: /(?:综上所述|值得注意的是|不仅如此|与此同时|由此可见|研究表明|随着[^，。；]{1,16}不断发展|在[^，。；]{1,16}背景下|具有重要(?:的)?(?:理论|现实)?意义|发挥着重要作用|面临着诸多挑战)/g, hint: zh ? "建议删掉或换成“概括地说 / 这几年 / 具体起到……”" : "Replace with concrete phrasing" },
+            { cat: zh ? "AI+公文高频词" : "Buzzwords", re: /(?:赋能|助力|抓手|闭环|底层逻辑|深度融合|范式|生态|维度)/g, hint: zh ? "整段最多保留 1 个，其余换为具体动作" : "Keep at most 1 per paragraph" },
+            { cat: zh ? "模板关联句式" : "Template syntax", re: /(?:不仅[^，。；]{2,25}而且|既要[^，。；]{2,25}又要|一方面[^，。；]{2,25}另一方面|对[^，。；]{2,20}起到了[^，。；]{2,16}作用)/g, hint: zh ? "拆成独立因果或动作句，如“X 把 Y 推到了……”" : "Split into direct action/causal clauses" },
+            { cat: zh ? "四字格三连排比" : "4-char triples", re: /[\u4e00-\u9fff]{4}[、，][\u4e00-\u9fff]{4}[、，][\u4e00-\u9fff]{4}/g, hint: zh ? "砍掉重复修辞，只留最贴切的一个" : "Trim to 1 concrete phrase" }
+        ];
+        var hits = [];
+        var total = 0;
+        rules.forEach(function (r) {
+            var matches = t.match(r.re) || [];
+            if (matches.length) {
+                var uniq = matches.filter(function (v, i, a) { return a.indexOf(v) === i; });
+                total += matches.length;
+                hits.push({ cat: r.cat, count: matches.length, samples: uniq.slice(0, 6), hint: r.hint });
+            }
+        });
+        var sents = t.split(/[。！？!?]+/).map(function (s) { return s.replace(/\s+/g, ""); }).filter(function (s) { return s.length >= 4; });
+        var lens = sents.map(function (s) { return s.length; });
+        var avgLen = lens.length ? (lens.reduce(function (a, b) { return a + b; }, 0) / lens.length) : 0;
+        var stdLen = 0;
+        if (lens.length >= 2) {
+            var variance = lens.reduce(function (acc, n) { return acc + Math.pow(n - avgLen, 2); }, 0) / lens.length;
+            stdLen = Math.sqrt(variance);
+        }
+        var midRatio = lens.length ? (lens.filter(function (n) { return n >= 22 && n <= 38; }).length / lens.length) : 0;
+        var uniformFlag = lens.length >= 3 && stdLen < 7.0 && midRatio >= 0.65;
+        return { total: total, hits: hits, sentCount: lens.length, avgLen: avgLen, stdLen: stdLen, uniformFlag: uniformFlag };
+    }
+
+    function renderSlopPanel(focusTarget) {
+        if (!slopPanel) return;
+        var zh = polishLang() === "zh";
+        var src = (inputEl.value || "").trim();
+        var dst = (outputEl.value || "").trim();
+        var target = (focusTarget === "result" && dst) ? dst : src;
+        if (!target) {
+            slopPanel.hidden = true;
+            return;
+        }
+        var res = scanAiFingerprints(target);
+        var srcRes = (focusTarget === "result" && src && dst) ? scanAiFingerprints(src) : null;
+        var title = (focusTarget === "result" && dst)
+            ? (zh ? "改后结果 · AI 痕迹体检" : "Polished Result · AI Fingerprint Check")
+            : (zh ? "原文 · AI 痕迹体检（纯本地规则，不消耗算力）" : "Source · AI Fingerprint Check (local, instant)");
+        var html = "<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px\">"
+            + "<strong>" + title + "</strong>"
+            + "<span>"
+            + (srcRes
+                ? (zh ? "命中：" + srcRes.total + " 处 → " + res.total + " 处 · 句长标准差：" + srcRes.stdLen.toFixed(1) + " → " + res.stdLen.toFixed(1)
+                    : "Hits: " + srcRes.total + " → " + res.total + " · Sent-len SD: " + srcRes.stdLen.toFixed(1) + " → " + res.stdLen.toFixed(1))
+                : (zh ? "命中：" + res.total + " 处 · 句数 " + res.sentCount + " · 均长 " + res.avgLen.toFixed(1) + " 字 · 句长标准差 " + res.stdLen.toFixed(1)
+                    : "Hits: " + res.total + " · Sentences: " + res.sentCount + " · Avg len: " + res.avgLen.toFixed(1) + " · SD: " + res.stdLen.toFixed(1)))
+            + "</span></div>";
+        if (res.uniformFlag) {
+            html += "<div style=\"color:#b45309;margin-bottom:6px\">⚠ "
+                + (zh ? "检测到“均值句长指纹”（多数句子落在 22–38 字且标准差偏低）：建议穿插 ≤10 字短句与 40+ 字长句。"
+                    : "Uniform medium sentence length detected: mix short (<=10) and long (40+) clauses.")
+                + "</div>";
+        }
+        if (!res.hits.length) {
+            html += "<div style=\"color:#15803d\">" + (zh ? "未发现高频 AI 套话或模板句式。" : "No common AI cliché or template patterns detected.") + "</div>";
+        } else {
+            html += "<ul style=\"margin:4px 0 0 18px;padding:0\">";
+            res.hits.forEach(function (h) {
+                var escapedSamples = h.samples.map(function (s) {
+                    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                }).join("、");
+                html += "<li><strong>" + h.cat + " (" + h.count + ")</strong>：<code>" + escapedSamples + "</code> — " + h.hint + "</li>";
+            });
+            html += "</ul>";
+        }
+        slopPanel.innerHTML = html;
+        slopPanel.hidden = false;
     }
 
     var afterPill = document.getElementById("polish-after-pill");
@@ -605,11 +733,19 @@
     // Deterministic integrity & semantic-fidelity validator:
     // blocks cross-script token collapse, unpunctuated word-salad, length bloat/truncation,
     // lost citations/numbers, and hallucinated meta-disclaimers BEFORE they can overwrite text.
-    function validateRewriteCandidate(orig, cand) {
+    function validateRewriteCandidate(orig, cand, anchors) {
         var o = String(orig || "").trim();
         var c = String(cand || "").trim();
         if (!c || c === o) return { ok: false, reason: "empty or unchanged" };
         if (o.length >= 50 && c.length < 40) return { ok: false, reason: "too short (<40 chars)" };
+        if (anchors && anchors.length) {
+            for (var ai = 0; ai < anchors.length; ai++) {
+                var term = anchors[ai];
+                if (o.indexOf(term) !== -1 && c.indexOf(term) === -1) {
+                    return { ok: false, reason: "dropped anchor term: " + term };
+                }
+            }
+        }
 
         // 1. Foreign script / Unicode corruption guard (reject scripts absent in original)
         if (/[\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(c)) {
@@ -795,14 +931,32 @@
             var isAcademic = /摘要|本文|研究|实证|分析|规划|机制|结论|\[\d+/.test(paragraph);
             reg = isAcademic ? "academic" : "plain";
         }
+        if (reg === "academic_ideology") {
+            return isZh
+                ? "保持中共党史与马克思主义理论期刊编辑的严谨分析语态：所有固定政治提法、会议届次、文件名称及历史因果顺序一字不改；把“具有重大意义/举世瞩目/我们必须深刻认识到”等宣传腔全部转为客观分析腔（如“从这段历史看/其意义主要在于……”），避免绝对化断语。"
+                : "Maintain a scholarly historical-analysis register: keep all official terms and causal timelines intact, and convert rhetorical praise into analytical statements.";
+        }
+        if (reg === "academic_military") {
+            return isZh
+                ? "保持军事学与国防教育期刊的严谨学术判断语态：官方国防白皮书/条令固定表述一字不改；将“必将/势不可挡/坚不可摧”等宣传判断转为“从……趋势看/体系对抗更多取决于……”等学术判断；严禁编造具体部队番号、装备参数或部署细节。"
+                : "Maintain a defense-studies academic register: preserve official doctrine terms, replace absolute slogans with analytical assessments, and never invent unit or equipment specs.";
+        }
         if (reg === "academic") {
             return isZh
-                ? "保持严谨克制的学术/调研书面语态，交替使用5–12字短句与25–35字长句（可适度用破折号、因果倒置或“一定程度上/在现有数据下”等谨慎限定语），去掉模板化过渡词和对称排比。"
-                : "Maintain a concise academic register with sharp sentence-length contrast (mix 6-10 word sentences with complex clauses, occasional hedging and parenthetical asides) while cutting stock AI transitions.";
+                ? "保持中文期刊资深编辑的学术书面语态：句长必须有明显落差（40字以上长句与10字以内短句交替，严禁通篇25–35字均值句长）；避免“一句话就句号”的碎句堆叠或“三逗号加分号”，从句式层面做同义重构，保留全部学科术语（不加解释性括号）。"
+                : "Maintain a concise academic register with sharp sentence-length contrast (mix 6-10 word sentences with 25+ word complex clauses) while cutting stock AI transitions.";
         }
         return isZh
             ? "采用自然、朴素、直白的日常陈述语态，多用短主句和具体动词，制造明显长短句反差，避免文艺腔和华丽比喻。"
             : "Use plain, direct, unadorned everyday prose with varied short and medium sentences.";
+    }
+
+    function buildAnchorInstruction(paragraph, isZh) {
+        var anchors = parseAnchors().filter(function (a) { return paragraph.indexOf(a) !== -1; });
+        if (!anchors.length) return "";
+        return isZh
+            ? "\n【关键词锚点（原文中出现的以下术语必须一字不改原样保留）】： " + anchors.join(" / ")
+            : "\n[Keyword Anchors — preserve verbatim]: " + anchors.join(" / ");
     }
 
     // Cross-lingual pivot back-translation (ZH -> EN -> ZH or EN -> ZH -> EN):
@@ -861,21 +1015,25 @@
         var strengthNote;
         if (strength <= 0.35) {
             strengthNote = isZh
-                ? "\n约束强度（安全）：尽量保留原句结构与用词，只做必要调整，确保语义与事实零走样。"
-                : "\nStrength (safe): keep original sentence structure and wording where possible; minimal edits, zero semantic drift.";
+                ? "\n改写强度（轻度）：句子数量和先后顺序基本不变，只删 AI 模板套话、替换高频词并微调句长。"
+                : "\nStrength (light): keep sentence count and order mostly intact; wash AI clichés and adjust sentence lengths.";
         } else if (strength >= 0.70) {
             strengthNote = isZh
-                ? "\n约束强度（强力）：允许更大胆地重组句序、拆分或合并句子，但事实、数字、引语与角标不得改变。"
-                : "\nStrength (strong): reorder clauses and split/merge sentences more boldly, but never change facts, numbers, quotes or citations.";
+                ? "\n改写强度（重度）：允许重排句子先后顺序、拆并长短句以彻底打破 AI 腔调，但论点、论据、数字与角标不得改变。"
+                : "\nStrength (heavy): reorder sentences and restructure clauses boldly to break AI fingerprints, keeping all claims, numbers, and citations intact.";
         } else {
             strengthNote = isZh
-                ? "\n约束强度（平衡）：在保真前提下适度调整句式与语序。"
-                : "\nStrength (balanced): moderate sentence/order changes while staying faithful.";
+                ? "\n改写强度（中度）：允许合并或拆分句子、调整句内语序或将两句并成因果复合句，段落字数控制在原文 ±20% 内。"
+                : "\nStrength (medium): allow merging/splitting sentences and adjusting clause order within ±20% length.";
         }
+        var restructureNote = (getPolishOpts().restructure && isZh)
+            ? "\n段落重组要求：打破“总—分—总”结构，可从具体现象或数据切入把总起句后置，段内允许出现一次自然的限定/回扣（如“这一点在……范围内成立”），禁止“第一/第二/第三”机械分点。"
+            : (getPolishOpts().restructure ? "\nStructure break: avoid rigid intro-body-conclusion framing; open with a concrete observation or data point and allow one natural qualification callback." : "");
+        var kwAnchorNote = buildAnchorInstruction(paragraph, isZh);
 
         var sysPrompt = isZh
-            ? "请对下面这段中文进行“降 AI 痕迹但严格忠于原意”的改写（当前检测分：" + score + "/100，目标字数 " + minLen + "–" + maxLen + " 字）。\n必须遵守：\n1. 严格保持原文核心意思、逻辑关系、人称视角、所有数字、年份、专有名词、引语及 [1]/[3-4] 角标，严禁缩写成一句话，严禁扩写偏题或生成无意义内容/免责声明；\n2. 保持规范中文标点，仅通过调整句式节奏、拆短长句和替换 AI 套话来降低检测分；\n3. 仅输出改写后的单段正文，不要输出解释、引号或 Markdown 标记。" + regHint + hintLine + roundNote + anchorBlock + strengthNote
-            : "Rewrite the paragraph to reduce AI-detection patterns while staying 100% faithful to the original meaning, register, and length (" + minLen + "–" + maxLen + " words, current AI score: " + score + "/100).\nRules:\n1. Preserve all arguments, numbers, dates, names, and citations; do NOT summarize away content or invent meta-text.\n2. Output ONLY the rewritten single paragraph." + regHint + hintLine + roundNote + anchorBlock + strengthNote;
+            ? "请对下面这段中文进行“降 AI 痕迹但严格忠于原意”的改写（当前检测分：" + score + "/100，目标字数 " + minLen + "–" + maxLen + " 字）。\n必须遵守：\n1. 严格保持原文核心意思、逻辑关系、人称视角、所有数字、年份、专有名词、引语及 [1]/[3-4] 角标，严禁缩写成一句话，严禁扩写偏题或生成无意义内容/免责声明；\n2. 保持规范中文标点，仅通过调整句式节奏、拆短长句和替换 AI 套话来降低检测分；\n3. 仅输出改写后的单段正文，不要输出解释、引号或 Markdown 标记。" + regHint + hintLine + roundNote + kwAnchorNote + anchorBlock + strengthNote + restructureNote
+            : "Rewrite the paragraph to reduce AI-detection patterns while staying 100% faithful to the original meaning, register, and length (" + minLen + "–" + maxLen + " words, current AI score: " + score + "/100).\nRules:\n1. Preserve all arguments, numbers, dates, names, and citations; do NOT summarize away content or invent meta-text.\n2. Output ONLY the rewritten single paragraph." + regHint + hintLine + roundNote + kwAnchorNote + anchorBlock + strengthNote + restructureNote;
 
         var temp = variant === "pragmatic" ? 0.80 : (round === 1 ? 0.72 : (round >= 3 ? 0.85 : 0.78));
         temp = Math.max(0.55, Math.min(0.92, temp + (strength - 0.55) * 0.12));
@@ -926,7 +1084,7 @@
                     rejectedReasons.push(roundTag + "-" + item.tag + ": " + item.error);
                     return;
                 }
-                var v = validateRewriteCandidate(text, item.text);
+                var v = validateRewriteCandidate(text, item.text, parseAnchors());
                 if (!v.ok) {
                     rejectedReasons.push(roundTag + "-" + item.tag + ": " + v.reason);
                     return;
@@ -1154,6 +1312,7 @@
                             candidates_per_round: gpuPlan.candidates,
                             use_deconstruct: gpuPlan.useDeconstruct,
                             strength: getStrength(),
+                            anchors: parseAnchors(),
                             runs: getRuns(),
                             rounds: getRounds(),
                             sentence_level: window.__sloptotalGetSentenceLevel ? window.__sloptotalGetSentenceLevel() : false,
@@ -1177,7 +1336,7 @@
                     if (!resp.ok || !data.polished_text) throw new Error(data.error || "Local GPU polish failed");
                     var localValid = data.polished_text.trim() === raw.trim()
                         ? { ok: true }
-                        : validateRewriteCandidate(raw, data.polished_text);
+                        : validateRewriteCandidate(raw, data.polished_text, parseAnchors());
                     if (!localValid.ok) {
                         outputEl.value = raw;
                         setProgress(100, "Local GPU candidate blocked (" + localValid.reason + "); kept original text safely.");
@@ -1199,6 +1358,7 @@
                     }
                     copyBtn.disabled = false;
                     fullReportBtn.disabled = false;
+                    if (slopRecheckBtn) slopRecheckBtn.disabled = false;
                     return;
                 }
             }
@@ -1313,6 +1473,7 @@
             outputEl.value = finalText;
             copyBtn.disabled = false;
             fullReportBtn.disabled = false;
+            if (slopRecheckBtn) slopRecheckBtn.disabled = false;
 
             if (summaryRows.length) {
                 var failedRows = summaryRows.filter(function (r) { return r.status === "failed"; });
@@ -1569,11 +1730,24 @@
         });
         wrap.appendChild(sentence.label);
         wrap.appendChild(surgery.label);
-        var host = strengthNum ? strengthNum.parentNode : (strengthLabel ? strengthLabel.parentNode : null);
+        var host = strengthLabel ? strengthLabel.parentNode : null;
         if (host && host.parentNode) host.parentNode.insertBefore(wrap, host.nextSibling);
         window.__sloptotalGetSentenceLevel = function () { return !!(sentence.box && sentence.box.checked); };
         window.__sloptotalGetStyleSurgery = function () { return !!(surgery.box && surgery.box.checked); };
     })();
+    if (slopScanBtn) slopScanBtn.addEventListener("click", function () { renderSlopPanel("source"); });
+    if (slopRecheckBtn) slopRecheckBtn.addEventListener("click", function () { renderSlopPanel("result"); });
+    if (anchorsExtractBtn) {
+        anchorsExtractBtn.addEventListener("click", function () {
+            var terms = autoExtractAnchors(inputEl.value);
+            if (anchorsInput) anchorsInput.value = terms.join("、");
+        });
+    }
+    if (anchorsClearBtn) {
+        anchorsClearBtn.addEventListener("click", function () {
+            if (anchorsInput) anchorsInput.value = "";
+        });
+    }
     initStrength();
     refreshPerfStatus();
     setTimeout(refreshPerfStatus, 1600);

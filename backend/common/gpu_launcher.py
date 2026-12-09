@@ -1046,6 +1046,7 @@ def _direct_rewrite_ollama(
     keep_alive: str,
     strength: float = 0.55,
     training_format: bool = False,
+    anchors: list[str] | None = None,
 ) -> str:
     if training_format and "[[" not in paragraph:
         # The DPO pairs were built as system=_TRAIN_SYSTEM_PROMPT, user=<raw
@@ -1083,6 +1084,9 @@ def _direct_rewrite_ollama(
             "1. 数字、百分比、单位、年份、专有名词和 [1]、[6-7] 等文献角标必须原样保留，"
             "不得增删或改动；\n"
         )
+    hit_anchors = [a for a in (anchors or []) if a and a in paragraph]
+    if hit_anchors:
+        keep_note += f"核心术语必须原样保留：{'、'.join(hit_anchors[:8])}；\n"
     prompt = (
         "请用自然、规范的中文学术书面语改写下面这段中文，降低 AI 生成痕迹：\n"
         + placeholder_note
@@ -1254,8 +1258,17 @@ def _strength_profile(strength: float | None) -> dict:
     }
 
 
+def _anchors_preserved(original: str, candidate: str, anchors: list[str] | None) -> bool:
+    for term in anchors or ():
+        if term and term in original and term not in candidate:
+            return False
+    return True
+
+
 def _passes_chunk_check(original: str, candidate: str, profile: dict) -> bool:
     if not _passes_fidelity_check(original, candidate, []):
+        return False
+    if not _anchors_preserved(original, candidate, profile.get("anchors")):
         return False
     orig_compact = re.sub(r"\s+", "", original)
     cand_compact = re.sub(r"\s+", "", candidate)
@@ -1315,7 +1328,26 @@ def _normalise_candidate_punct(text: str) -> str:
 
 
 
-_REDUNDANT_MARKERS = ("综上所述", "值得注意的是", "不仅如此", "与此同时", "由此可见")
+_REDUNDANT_MARKERS = ("综上所述", "值得注意的是", "不仅如此", "与此同时", "由此可见", "毋庸置疑", "显而易见", "不可忽视")
+_SLOP_CLICHE_RE = re.compile(
+    r"(?:极大地|深刻地|显著地|全面地|有效地|不可忽视|毋庸置疑|众所周知|显而易见|总的来说|"
+    r"综上所述|值得注意的是|不仅如此|与此同时|由此可见|赋能|助力|抓手|闭环|底层逻辑|深度融合|范式|生态|维度|"
+    r"[\u4e00-\u9fff]{4}[、，][\u4e00-\u9fff]{4}[、，][\u4e00-\u9fff]{4})"
+)
+
+
+def _slop_penalty(text: str) -> float:
+    """Lightweight tie-breaker penalty (0..3.5) for residual AI clichés and flat sentence rhythm."""
+    hits = len(_SLOP_CLICHE_RE.findall(text or ""))
+    penalty = hits * 0.6
+    sents = [re.sub(r"\s+", "", s) for s in re.split(r"[。！？!?]+", text or "")]
+    lens = [len(s) for s in sents if len(s) >= 4]
+    if len(lens) >= 3:
+        mean = sum(lens) / len(lens)
+        std = (sum((x - mean) ** 2 for x in lens) / len(lens)) ** 0.5
+        if std < 6.5:
+            penalty += 1.0
+    return min(3.5, round(penalty, 2))
 _CAUSAL_ROTATION = {
     "然而": ("不过", "但是"),
     "从而": ("进而", "由此"),
@@ -1384,6 +1416,7 @@ def _rewrite_chunk(
     afterwards by _passes_chunk_check (numbers, units, citations, quotes)."""
     best_text = ""
     best_score: float | None = None
+    best_eff: float | None = None
     for attempt in range(max(1, int(profile["attempts"]))):
         temperature = profile["temp_base"] + profile["temp_step"] * attempt
         try:
@@ -1393,6 +1426,7 @@ def _rewrite_chunk(
                 keep_alive=keep_alive,
                 strength=profile["strength"],
                 training_format=(attempt % 2 == 0),
+                anchors=profile.get("anchors"),
             )
         except Exception:
             continue
@@ -1414,7 +1448,9 @@ def _rewrite_chunk(
             continue
         if base_score is not None and score >= base_score:
             continue  # makes the document worse in context
-        if best_score is None or score < best_score:
+        eff = score + _slop_penalty(candidate)
+        if best_eff is None or eff < best_eff:
+            best_eff = eff
             best_score = score
             best_text = candidate
         if best_score is not None and (
@@ -1428,6 +1464,8 @@ def _rewrite_chunk(
 
 def _passes_paragraph_check(original: str, candidate: str, profile: dict) -> bool:
     if not _passes_fidelity_check(original, candidate, []):
+        return False
+    if not _anchors_preserved(original, candidate, profile.get("anchors")):
         return False
     orig_compact = re.sub(r"\s+", "", original)
     cand_compact = re.sub(r"\s+", "", candidate)
@@ -1453,6 +1491,7 @@ def _polish_text(
     time_budget: float | None = None,
     run_index: int = 1,
     run_total: int = 1,
+    keyword_anchors: list[str] | None = None,
 ) -> dict:
     t0 = time.monotonic()
     _polish_progress["detail"] = {
@@ -1466,6 +1505,7 @@ def _polish_text(
     _log_polish(f"run {run_index}/{run_total} started")
     profile = _strength_profile(strength)
     profile["style_surgery"] = bool(style_surgery)
+    profile["anchors"] = [str(a).strip() for a in (keyword_anchors or []) if str(a).strip()][:12]
     if sentence_level:
         profile.update(
             {
@@ -1852,6 +1892,12 @@ class LauncherHandler(BaseHTTPRequestHandler):
                 paragraph_rounds = max(1, min(3, int(req.get("rounds", 2) or 2)))
                 use_surgery = bool(req.get("style_surgery", False))
                 sentence_level = bool(req.get("sentence_level", False))
+                raw_anchors = req.get("anchors")
+                keyword_anchors = (
+                    [str(a).strip() for a in raw_anchors if str(a).strip()][:12]
+                    if isinstance(raw_anchors, list)
+                    else []
+                )
                 try:
                     time_budget = float(req.get("time_budget", 1200) or 1200)
                 except (TypeError, ValueError):
@@ -1909,6 +1955,7 @@ class LauncherHandler(BaseHTTPRequestHandler):
                             time_budget=time_budget,
                             run_index=_run + 1,
                             run_total=runs,
+                            keyword_anchors=keyword_anchors,
                         )
                         if result is None or (
                             attempt.get("after_score") is not None
