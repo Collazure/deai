@@ -22,6 +22,8 @@
     var slopScanBtn = document.getElementById("polish-slop-scan-btn");
     var slopRecheckBtn = document.getElementById("polish-slop-recheck-btn");
     var slopPanel = document.getElementById("polish-slop-panel");
+    var scalpelBtn = document.getElementById("polish-scalpel-btn");
+    var scalpelPanel = document.getElementById("polish-scalpel-panel");
     var beforePill = document.getElementById("polish-before-pill");
     var strengthLabel = document.getElementById("polish-strength-label");
     var strengthPresets = document.getElementById("polish-strength-presets");
@@ -203,30 +205,112 @@
         return { total: total, hits: hits, sentCount: lens.length, avgLen: avgLen, stdLen: stdLen, uniformFlag: uniformFlag };
     }
 
+    function escHtml(s) {
+        return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function multisetDiff(srcArr, dstArr) {
+        var srcMap = {};
+        var dstMap = {};
+        srcArr.forEach(function (x) { srcMap[x] = (srcMap[x] || 0) + 1; });
+        dstArr.forEach(function (x) { dstMap[x] = (dstMap[x] || 0) + 1; });
+        var missing = [];
+        var added = [];
+        Object.keys(srcMap).forEach(function (k) {
+            if ((dstMap[k] || 0) < srcMap[k]) missing.push(k);
+        });
+        Object.keys(dstMap).forEach(function (k) {
+            if ((srcMap[k] || 0) < dstMap[k]) added.push(k);
+        });
+        return { missing: missing, added: added };
+    }
+
+    function auditAcademicQuality(src, dst, anchors) {
+        var s = String(src || "");
+        var d = String(dst || "");
+        var numRe = /\d+(?:[.,]\d+)*(?:[%％])?/g;
+        var citRe = /\[\d+(?:[-–,，]\s*\d+)*\]|\([A-Z][A-Za-z\-]+(?: et al\.)?,?\s*(?:19|20)\d{2}[a-z]?\)/g;
+        var numDiff = multisetDiff(s.match(numRe) || [], d.match(numRe) || []);
+        var citDiff = multisetDiff(s.match(citRe) || [], d.match(citRe) || []);
+
+        var anchorList = (anchors && anchors.length) ? anchors : autoExtractAnchors(s);
+        var activeAnchors = anchorList.filter(function (a) { return s.indexOf(a) !== -1; });
+        var missingAnchors = activeAnchors.filter(function (a) { return d.indexOf(a) === -1; });
+
+        var isZh = /[\u4e00-\u9fff]/.test(d || s);
+        var colloRe = isZh
+            ? /(?:其实|说白了|挺好|挺不错|牛逼|卧槽|咱们|我们来看看|不难发现|小伙伴们|讲真|老实说)/g
+            : /(?:\b\w+(?:n't|'re|'ve|'ll|'d|'m)\b|\bgonna\b|\bwanna\b|\bstuff\b|\bkinda\b)/gi;
+        var colloHits = (d.match(colloRe) || []).filter(function (v, i, a) { return a.indexOf(v) === i; });
+
+        var lenRatio = s.length > 0 ? (d.length / s.length) : 1.0;
+        var lenOk = lenRatio >= 0.80 && lenRatio <= 1.20;
+        return {
+            numOk: numDiff.missing.length === 0 && numDiff.added.length === 0,
+            numMissing: numDiff.missing,
+            numAdded: numDiff.added,
+            citOk: citDiff.missing.length === 0 && citDiff.added.length === 0,
+            citMissing: citDiff.missing,
+            citAdded: citDiff.added,
+            anchorTotal: activeAnchors.length,
+            anchorMissing: missingAnchors,
+            colloHits: colloHits,
+            lenRatio: lenRatio,
+            lenOk: lenOk
+        };
+    }
+
     function renderSlopPanel(focusTarget) {
         if (!slopPanel) return;
         var zh = polishLang() === "zh";
         var src = (inputEl.value || "").trim();
         var dst = (outputEl.value || "").trim();
-        var target = (focusTarget === "result" && dst) ? dst : src;
+        var isResult = (focusTarget === "result" && !!dst);
+        var target = isResult ? dst : src;
         if (!target) {
             slopPanel.hidden = true;
             return;
         }
         var res = scanAiFingerprints(target);
-        var srcRes = (focusTarget === "result" && src && dst) ? scanAiFingerprints(src) : null;
-        var title = (focusTarget === "result" && dst)
-            ? (zh ? "改后结果 · AI 痕迹体检" : "Polished Result · AI Fingerprint Check")
-            : (zh ? "原文 · AI 痕迹体检（纯本地规则，不消耗算力）" : "Source · AI Fingerprint Check (local, instant)");
+        var srcRes = (isResult && src && dst) ? scanAiFingerprints(src) : null;
+        var title = isResult
+            ? (zh ? "改后结果 · 学术质量与 AI 痕迹体检" : "Polished Result · Academic Quality & AI Audit")
+            : (zh ? "原文 · 学术质量与 AI 痕迹体检（纯本地规则，零算力）" : "Source · Academic Quality & AI Audit (local, instant)");
         var html = "<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px\">"
             + "<strong>" + title + "</strong>"
             + "<span>"
             + (srcRes
-                ? (zh ? "命中：" + srcRes.total + " 处 → " + res.total + " 处 · 句长标准差：" + srcRes.stdLen.toFixed(1) + " → " + res.stdLen.toFixed(1)
-                    : "Hits: " + srcRes.total + " → " + res.total + " · Sent-len SD: " + srcRes.stdLen.toFixed(1) + " → " + res.stdLen.toFixed(1))
-                : (zh ? "命中：" + res.total + " 处 · 句数 " + res.sentCount + " · 均长 " + res.avgLen.toFixed(1) + " 字 · 句长标准差 " + res.stdLen.toFixed(1)
-                    : "Hits: " + res.total + " · Sentences: " + res.sentCount + " · Avg len: " + res.avgLen.toFixed(1) + " · SD: " + res.stdLen.toFixed(1)))
+                ? (zh ? "套话命中：" + srcRes.total + " → " + res.total + " 处 · 句长标准差：" + srcRes.stdLen.toFixed(1) + " → " + res.stdLen.toFixed(1)
+                    : "Clichés: " + srcRes.total + " → " + res.total + " · Sent-len SD: " + srcRes.stdLen.toFixed(1) + " → " + res.stdLen.toFixed(1))
+                : (zh ? "套话命中：" + res.total + " 处 · 句数 " + res.sentCount + " · 均长 " + res.avgLen.toFixed(1) + " 字 · 句长标准差 " + res.stdLen.toFixed(1)
+                    : "Clichés: " + res.total + " · Sentences: " + res.sentCount + " · Avg len: " + res.avgLen.toFixed(1) + " · SD: " + res.stdLen.toFixed(1)))
             + "</span></div>";
+
+        if (isResult && src) {
+            var q = auditAcademicQuality(src, dst, parseAnchors());
+            function badge(ok, label, detail, warnOnly) {
+                var bg = ok ? "rgba(21,128,61,0.10)" : (warnOnly ? "rgba(180,83,9,0.12)" : "rgba(185,28,28,0.12)");
+                var fg = ok ? "#15803d" : (warnOnly ? "#b45309" : "#b91c1c");
+                var icon = ok ? "✓" : (warnOnly ? "!" : "✕");
+                return "<span style=\"display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;background:" + bg + ";color:" + fg + "\">"
+                    + "<strong>" + icon + " " + escHtml(label) + "</strong>"
+                    + (detail ? ("<span>· " + escHtml(detail) + "</span>") : "")
+                    + "</span>";
+            }
+            var numDetail = q.numOk ? "" : ((q.numMissing.length ? ((zh ? "缺:" : "miss:") + q.numMissing.slice(0, 3).join(",")) : "") + (q.numAdded.length ? ((zh ? " 增:" : " +:") + q.numAdded.slice(0, 3).join(",")) : ""));
+            var citDetail = q.citOk ? "" : (q.citMissing.concat(q.citAdded)).slice(0, 3).join(",");
+            var ancDetail = q.anchorTotal === 0 ? (zh ? "未设" : "none") : (q.anchorMissing.length ? ((zh ? "缺:" : "miss:") + q.anchorMissing.slice(0, 3).join("、")) : ((q.anchorTotal - q.anchorMissing.length) + "/" + q.anchorTotal));
+            var colDetail = q.colloHits.length ? q.colloHits.slice(0, 3).join("、") : "";
+            var lenPct = (q.lenRatio * 100).toFixed(0) + "%";
+            html += "<div style=\"display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px\">"
+                + badge(q.numOk, zh ? "数字/年份" : "Numbers", numDetail, false)
+                + badge(q.citOk, zh ? "引用角标" : "Citations", citDetail, false)
+                + badge(q.anchorMissing.length === 0, zh ? "关键词锚点" : "Anchors", ancDetail, true)
+                + badge(q.colloHits.length === 0, zh ? "口语滑坡" : "Colloquial", colDetail, true)
+                + badge(q.lenOk, zh ? "篇幅比例" : "Length", lenPct, true)
+                + "</div>";
+        }
+
         if (res.uniformFlag) {
             html += "<div style=\"color:#b45309;margin-bottom:6px\">⚠ "
                 + (zh ? "检测到“均值句长指纹”（多数句子落在 22–38 字且标准差偏低）：建议穿插 ≤10 字短句与 40+ 字长句。"
@@ -238,15 +322,265 @@
         } else {
             html += "<ul style=\"margin:4px 0 0 18px;padding:0\">";
             res.hits.forEach(function (h) {
-                var escapedSamples = h.samples.map(function (s) {
-                    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                }).join("、");
-                html += "<li><strong>" + h.cat + " (" + h.count + ")</strong>：<code>" + escapedSamples + "</code> — " + h.hint + "</li>";
+                var escapedSamples = h.samples.map(escHtml).join("、");
+                html += "<li><strong>" + escHtml(h.cat) + " (" + h.count + ")</strong>：<code>" + escapedSamples + "</code> — " + escHtml(h.hint) + "</li>";
             });
             html += "</ul>";
         }
         slopPanel.innerHTML = html;
         slopPanel.hidden = false;
+    }
+
+    // ---- Sentence-Level Scalpel Mode ----
+    var scalpelState = { target: "auto", segments: [] };
+
+    function splitSentencesWithSeps(text) {
+        var out = [];
+        var re = /[^。！？!?\n]+(?:[。！？!?]+[”"’'\)\]）】]*|\n+|$)/g;
+        var m;
+        var lastIdx = 0;
+        while ((m = re.exec(text)) !== null) {
+            if (m[0].length === 0) {
+                re.lastIndex++;
+                continue;
+            }
+            if (m.index > lastIdx) {
+                out.push({ core: "", tail: text.slice(lastIdx, m.index), editable: false });
+            }
+            var chunk = m[0];
+            var tailMatch = chunk.match(/([ \t\r\n]+)$/);
+            var tail = tailMatch ? tailMatch[1] : "";
+            var core = tail ? chunk.slice(0, chunk.length - tail.length) : chunk;
+            out.push({
+                core: core,
+                tail: tail,
+                origCore: core,
+                candidate: null,
+                editable: core.trim().length >= 8
+            });
+            lastIdx = m.index + m[0].length;
+        }
+        if (lastIdx < text.length) {
+            out.push({ core: "", tail: text.slice(lastIdx), editable: false });
+        }
+        return out;
+    }
+
+    async function rewriteSingleSentence(idx) {
+        var seg = scalpelState.segments[idx];
+        if (!seg || !seg.editable) return;
+        var pol = window.ST_COMPUTE ? window.ST_COMPUTE.resolvePolishBackend() : { type: "none" };
+        var zh = polishLang() === "zh";
+        if (pol.type === "none") {
+            showNotice(zh ? "请先点击右上角「切换算力」或「管理 LLM API」配置 Local GPU 或自定义 API。" : "Configure a Local GPU node or LLM API first.");
+            return;
+        }
+        var sent = seg.core;
+        var isZh = /[\u4e00-\u9fff]/.test(sent);
+        var opts = getPolishOpts();
+        var prevSent = "";
+        var nextSent = "";
+        for (var p = idx - 1; p >= 0; p--) {
+            if (scalpelState.segments[p].editable) { prevSent = scalpelState.segments[p].core; break; }
+        }
+        for (var n = idx + 1; n < scalpelState.segments.length; n++) {
+            if (scalpelState.segments[n].editable) { nextSent = scalpelState.segments[n].core; break; }
+        }
+
+        if (pol.type === "client") {
+            var regHint = resolveRegisterHint(sent, isZh);
+            var anchorLine = buildAnchorInstruction(sent, isZh);
+            var sysPrompt = isZh
+                ? "你是学术论文语言编辑。请只改写【目标句】，消除 AI 套话与对称句式，使表达自然平实。\n规则：\n1. 严格保留目标句中所有数字、年份、百分比、专有名词、文献角标与引号术语；\n2. 语域要求：" + regHint + anchorLine + "\n3. 只输出改写后的单句正文，不要输出上下文、引号或任何解释。"
+                : "You are an academic copy editor. Rewrite ONLY the [Target Sentence] to remove AI clichés and symmetric phrasing.\nRules:\n1. Preserve every number, year, percentage, proper noun, and citation marker verbatim.\n2. Register: " + regHint + anchorLine + "\n3. Output ONLY the rewritten target sentence, with no context or explanation.";
+            var userMsg = (prevSent ? ((isZh ? "【前句参考（勿输出）】： " : "[Prev context (do not output)]: ") + prevSent + "\n") : "")
+                + (isZh ? "【目标句】： " : "[Target Sentence]: ") + sent
+                + (nextSent ? ((isZh ? "\n【后句参考（勿输出）】： " : "\n[Next context (do not output)]: ") + nextSent) : "");
+            var out = await callClientLlmRaw(pol.api, sysPrompt, userMsg, 0.72, 512, true);
+            seg.candidate = String(out || "").replace(/^["“]|["”]$/g, "").trim();
+            return;
+        }
+
+        // Local GPU backend single-sentence polish
+        var resp = await fetch(pol.base + "/api/polish", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                text: sent,
+                strength: getStrength(),
+                register: opts.register,
+                anchors: parseAnchors(),
+                runs: 1,
+                rounds: 1
+            })
+        });
+        if (!resp.ok) throw new Error("Local GPU HTTP " + resp.status);
+        var data = await resp.json();
+        seg.candidate = String((data && data.polished_text) || sent).trim();
+    }
+
+    function applyScalpelReassembly() {
+        var full = scalpelState.segments.map(function (s) { return s.core + s.tail; }).join("");
+        outputEl.value = full;
+        copyBtn.disabled = !full.trim();
+        fullReportBtn.disabled = !full.trim();
+        if (slopRecheckBtn) slopRecheckBtn.disabled = !full.trim();
+        renderSlopPanel("result");
+    }
+
+    function renderScalpelPanel(forceReset) {
+        if (!scalpelPanel) return;
+        var zh = polishLang() === "zh";
+        var dst = (outputEl.value || "").trim();
+        var src = (inputEl.value || "").trim();
+        if (!dst && !src) {
+            scalpelPanel.hidden = true;
+            showNotice(zh ? "请先在左侧输入原文，或先生成改写结果。" : "Paste source text or generate a polished result first.");
+            return;
+        }
+        if (forceReset || !scalpelState.segments.length) {
+            var activeText = (scalpelState.target === "source" || !dst) ? inputEl.value : outputEl.value;
+            scalpelState.segments = splitSentencesWithSeps(activeText);
+        }
+
+        scalpelPanel.innerHTML = "";
+        var header = document.createElement("div");
+        header.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px";
+
+        var titleEl = document.createElement("strong");
+        titleEl.textContent = zh ? "逐句手术刀模式（单句精修 · 其余句子零改动）" : "Sentence-Level Scalpel (edit single sentences, leave rest untouched)";
+        header.appendChild(titleEl);
+
+        var actions = document.createElement("div");
+        actions.style.cssText = "display:flex;gap:6px;align-items:center;flex-wrap:wrap";
+        if (dst && src) {
+            var toggleBtn = document.createElement("button");
+            toggleBtn.type = "button";
+            toggleBtn.className = "st-btn st-btn--ghost";
+            toggleBtn.style.cssText = "padding:3px 10px;font-size:12px;min-height:auto";
+            var usingResult = scalpelState.target !== "source";
+            toggleBtn.textContent = usingResult ? (zh ? "当前：改后结果（切到原文）" : "Source: Result (switch to Input)") : (zh ? "当前：原文（切到改后结果）" : "Source: Input (switch to Result)");
+            toggleBtn.addEventListener("click", function () {
+                scalpelState.target = usingResult ? "source" : "result";
+                renderScalpelPanel(true);
+            });
+            actions.appendChild(toggleBtn);
+        }
+        var closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "st-btn st-btn--ghost";
+        closeBtn.style.cssText = "padding:3px 10px;font-size:12px;min-height:auto";
+        closeBtn.textContent = zh ? "收起" : "Close";
+        closeBtn.addEventListener("click", function () { scalpelPanel.hidden = true; });
+        actions.appendChild(closeBtn);
+        header.appendChild(actions);
+        scalpelPanel.appendChild(header);
+
+        var list = document.createElement("div");
+        list.style.cssText = "display:flex;flex-direction:column;gap:8px";
+
+        scalpelState.segments.forEach(function (seg, idx) {
+            if (!seg.editable) return;
+            var scan = scanAiFingerprints(seg.core);
+            var row = document.createElement("div");
+            row.style.cssText = "padding:10px 12px;border:1px solid var(--border-subtle, rgba(0,0,0,0.1));border-radius:8px";
+
+            var top = document.createElement("div");
+            top.style.cssText = "display:flex;justify-content:space-between;align-items:flex-start;gap:10px";
+
+            var textWrap = document.createElement("div");
+            textWrap.style.cssText = "flex:1";
+            var badge = document.createElement("span");
+            var hitCount = scan.total;
+            badge.style.cssText = "display:inline-block;padding:1px 7px;border-radius:999px;font-size:11.5px;margin-right:6px;background:"
+                + (hitCount === 0 ? "rgba(21,128,61,0.12);color:#15803d" : (hitCount === 1 ? "rgba(180,83,9,0.12);color:#b45309" : "rgba(185,28,28,0.12);color:#b91c1c"));
+            badge.textContent = hitCount === 0 ? (zh ? "干净" : "Clean") : (zh ? ("AI痕迹 " + hitCount) : ("Hits " + hitCount));
+            textWrap.appendChild(badge);
+            textWrap.appendChild(document.createTextNode(seg.core));
+            top.appendChild(textWrap);
+
+            var rwBtn = document.createElement("button");
+            rwBtn.type = "button";
+            rwBtn.className = "st-btn st-btn--secondary";
+            rwBtn.style.cssText = "padding:3px 10px;font-size:12px;min-height:auto;flex-shrink:0";
+            rwBtn.textContent = zh ? "手术刀改写" : "Rewrite";
+            rwBtn.addEventListener("click", async function () {
+                rwBtn.disabled = true;
+                rwBtn.textContent = zh ? "改写中…" : "Rewriting…";
+                try {
+                    await rewriteSingleSentence(idx);
+                    renderScalpelPanel(false);
+                } catch (err) {
+                    showNotice((err && err.message) || "Sentence rewrite failed.");
+                    rwBtn.disabled = false;
+                    rwBtn.textContent = zh ? "手术刀改写" : "Rewrite";
+                }
+            });
+            top.appendChild(rwBtn);
+            row.appendChild(top);
+
+            if (scan.hits.length) {
+                var hintLine = document.createElement("div");
+                hintLine.style.cssText = "margin-top:4px;font-size:12px;color:var(--text-muted)";
+                hintLine.textContent = scan.hits.map(function (h) { return h.cat + ": " + h.samples.join("、"); }).join(" ｜ ");
+                row.appendChild(hintLine);
+            }
+
+            if (seg.candidate && seg.candidate !== seg.core) {
+                var candBox = document.createElement("div");
+                candBox.style.cssText = "margin-top:8px;padding:8px 10px;border-radius:6px;background:rgba(37,99,235,0.06)";
+                var candText = document.createElement("div");
+                candText.textContent = seg.candidate;
+                candBox.appendChild(candText);
+
+                var btnRow = document.createElement("div");
+                btnRow.style.cssText = "display:flex;gap:8px;margin-top:6px";
+                var applyBtn = document.createElement("button");
+                applyBtn.type = "button";
+                applyBtn.className = "st-btn st-btn--primary";
+                applyBtn.style.cssText = "padding:2px 10px;font-size:12px;min-height:auto";
+                applyBtn.textContent = zh ? "采纳替换" : "Apply";
+                applyBtn.addEventListener("click", function () {
+                    seg.core = seg.candidate;
+                    seg.candidate = null;
+                    applyScalpelReassembly();
+                    renderScalpelPanel(false);
+                });
+                var discardBtn = document.createElement("button");
+                discardBtn.type = "button";
+                discardBtn.className = "st-btn st-btn--ghost";
+                discardBtn.style.cssText = "padding:2px 10px;font-size:12px;min-height:auto";
+                discardBtn.textContent = zh ? "放弃" : "Discard";
+                discardBtn.addEventListener("click", function () {
+                    seg.candidate = null;
+                    renderScalpelPanel(false);
+                });
+                btnRow.appendChild(applyBtn);
+                btnRow.appendChild(discardBtn);
+                candBox.appendChild(btnRow);
+                row.appendChild(candBox);
+            } else if (seg.core !== seg.origCore) {
+                var revertRow = document.createElement("div");
+                revertRow.style.cssText = "margin-top:6px";
+                var revertBtn = document.createElement("button");
+                revertBtn.type = "button";
+                revertBtn.className = "st-btn st-btn--ghost";
+                revertBtn.style.cssText = "padding:2px 8px;font-size:12px;min-height:auto";
+                revertBtn.textContent = zh ? "撤销回本句原貌" : "Revert sentence";
+                revertBtn.addEventListener("click", function () {
+                    seg.core = seg.origCore;
+                    applyScalpelReassembly();
+                    renderScalpelPanel(false);
+                });
+                revertRow.appendChild(revertBtn);
+                row.appendChild(revertRow);
+            }
+
+            list.appendChild(row);
+        });
+
+        scalpelPanel.appendChild(list);
+        scalpelPanel.hidden = false;
     }
 
     var afterPill = document.getElementById("polish-after-pill");
@@ -1359,6 +1693,7 @@
                     copyBtn.disabled = false;
                     fullReportBtn.disabled = false;
                     if (slopRecheckBtn) slopRecheckBtn.disabled = false;
+                    renderSlopPanel("result");
                     return;
                 }
             }
@@ -1517,6 +1852,7 @@
             } else {
                 setProgress(100, "Polish completed.");
             }
+            renderSlopPanel("result");
         } catch (err) {
             hideProgress();
             showNotice((err && err.message) || "Polish failed.");
@@ -1737,6 +2073,10 @@
     })();
     if (slopScanBtn) slopScanBtn.addEventListener("click", function () { renderSlopPanel("source"); });
     if (slopRecheckBtn) slopRecheckBtn.addEventListener("click", function () { renderSlopPanel("result"); });
+    if (scalpelBtn) scalpelBtn.addEventListener("click", function () {
+        scalpelState.target = (outputEl.value || "").trim() ? "result" : "source";
+        renderScalpelPanel(true);
+    });
     if (anchorsExtractBtn) {
         anchorsExtractBtn.addEventListener("click", function () {
             var terms = autoExtractAnchors(inputEl.value);

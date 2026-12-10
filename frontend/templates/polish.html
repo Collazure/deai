@@ -80,7 +80,8 @@
                         </label>
                     </div>
                     <div class="st-inline-row" style="gap:8px;flex-wrap:wrap">
-                        <button type="button" id="polish-slop-scan-btn" class="st-btn st-btn--secondary" data-i18n="polish_page.slop_scan">AI Fingerprint Check</button>
+                        <button type="button" id="polish-slop-scan-btn" class="st-btn st-btn--secondary" data-i18n="polish_page.slop_scan">Quality &amp; AI Check</button>
+                        <button type="button" id="polish-scalpel-btn" class="st-btn st-btn--secondary" data-i18n="polish_page.scalpel_btn">Sentence Scalpel</button>
                         <button type="button" id="polish-run-btn" class="st-btn st-btn--primary" data-i18n="polish_page.start">Start Polish</button>
                         <button type="button" id="polish-stop-btn" class="st-btn st-btn--primary" disabled>Stop</button>
                     </div>
@@ -124,8 +125,9 @@
         </div>
 
         <div id="polish-slop-panel" class="st-card" hidden style="margin-top:16px;padding:14px 16px;font-size:13px;line-height:1.6"></div>
+        <div id="polish-scalpel-panel" class="st-card" hidden style="margin-top:16px;padding:14px 16px;font-size:13px;line-height:1.6"></div>
         <div id="polish-para-list" class="polish-para-list" hidden></div>
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/polish.js?v=20261209a"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/polish.js?v=20261210a"></script>{% endblock %}
