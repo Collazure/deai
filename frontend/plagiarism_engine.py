@@ -160,6 +160,75 @@ _ONLINE_CACHE: dict[str, tuple[float, list[dict]]] = {}
 _ONLINE_CACHE_TTL = 1800.0  # 30 min in-memory cache (capped at 200 entries)
 
 
+_CJK_SYNONYM_MAP = str.maketrans({
+    "採": "采", "利": "用", "運": "运", "藉": "借",
+})
+_ZH_PARA_RULES = (
+    (re.compile(r"(?:采用|利用|运用|借助|使用)"), "用"),
+    (re.compile(r"(?:主要|首要|核心)"), "主"),
+    (re.compile(r"(?:显著|明显|突出)"), "显"),
+    (re.compile(r"(?:难以|不易|很难)"), "难"),
+    (re.compile(r"(?:具有|拥有|具备)"), "有"),
+    (re.compile(r"(?:进行|开展|实施|展开)"), "做"),
+    (re.compile(r"(?:表明|显示|说明|揭示|反映)"), "示"),
+    (re.compile(r"(?:途径|方式|渠道|手段|方法)"), "法"),
+    (re.compile(r"(?:降低|减少|削弱|减弱)"), "降"),
+    (re.compile(r"(?:提高|增强|提升|增加)"), "升"),
+    (re.compile(r"[的了是在和与及等而且或并所其该]"), ""),
+)
+
+
+def _fuzzy_norm_zh(norm_clause: str) -> str:
+    s = norm_clause.translate(_CJK_SYNONYM_MAP)
+    for pat, rep in _ZH_PARA_RULES:
+        s = pat.sub(rep, s)
+    return s
+
+
+def _query_crossref(query: str, timeout: float = 5.0) -> list[dict]:
+    ck = "cr:" + query
+    now = time.monotonic()
+    hit = _ONLINE_CACHE.get(ck)
+    if hit and (now - hit[0]) < _ONLINE_CACHE_TTL:
+        return hit[1]
+    url = (
+        "https://api.crossref.org/works?query="
+        + urllib.parse.quote(query)
+        + "&rows=5&select=DOI,title,abstract"
+    )
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "SlopTotal-Plagiarism/1.0 (mailto:admin@mon1tr.com)"},
+    )
+    out: list[dict] = []
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        for item in (data.get("message") or {}).get("items") or []:
+            titles = item.get("title") or []
+            title = str(titles[0]).strip() if titles else ""
+            abst = re.sub(r"<[^>]+>", " ", str(item.get("abstract") or "")).strip()
+            full = (title + "\n" + abst).strip() if abst else title
+            if len(full) < 25:
+                continue
+            doi = str(item.get("DOI") or "")
+            out.append(
+                {
+                    "source": "crossref",
+                    "ext_id": doi or title[:40],
+                    "title": title or "Crossref Paper",
+                    "url": f"https://doi.org/{doi}" if doi else "",
+                    "text": full,
+                }
+            )
+    except Exception:
+        pass
+    if len(_ONLINE_CACHE) > 200:
+        _ONLINE_CACHE.clear()
+    _ONLINE_CACHE[ck] = (now, out)
+    return out
+
+
 def _reconstruct_openalex_abstract(inv: dict | None) -> str:
     if not isinstance(inv, dict) or not inv:
         return ""
@@ -310,6 +379,11 @@ def _fetch_online_candidates(raw_text: str, timeout: float = 7.5) -> list[dict]:
     with ThreadPoolExecutor(max_workers=8) as ex:
         futs = [ex.submit(_query_openalex, q, 5.5) for q in oa_qs]
         futs.extend(ex.submit(_query_baike, t, 4.0) for t in bk_ts)
+        # If query has Latin/English content, also query Crossref
+        if any(re.search(r"[A-Za-z]{4,}", q) for q in oa_qs):
+            for q in oa_qs[:3]:
+                if re.search(r"[A-Za-z]{4,}", q):
+                    futs.append(ex.submit(_query_crossref, q, 5.0))
         for fut in as_completed(futs, timeout=timeout):
             try:
                 items = fut.result(timeout=0.5)
@@ -385,14 +459,15 @@ def _find_matching_spans(
             }
         )
 
-    # Secondary PaperPass-style clause-level fuzzy alignment (bigram containment on comma/sentence clauses)
+    # Secondary PaperPass-style clause-level fuzzy alignment (synonym-normalized 2-gram containment)
     cand_clauses = [s.strip() for s in re.split(r"[。！？；，,!?\n]+", cand_raw) if len(s.strip()) >= 10]
     if cand_clauses:
         cand_grams = []
         for cs in cand_clauses[:500]:
             cn, _ = normalize_with_map(cs)
-            if len(cn) >= 10:
-                g2 = {cn[i : i + 2] for i in range(len(cn) - 1)}
+            fn = _fuzzy_norm_zh(cn) if _CJK_RE.search(cn) else cn
+            if len(fn) >= 8:
+                g2 = {fn[i : i + 2] for i in range(len(fn) - 1)}
                 cand_grams.append((cs, g2))
         if cand_grams:
             for m in re.finditer(r"[^。！？；，,!?\n]{10,}", q_raw):
@@ -400,9 +475,10 @@ def _find_matching_spans(
                 if sum(exact_covered[qs:qe]) > (qe - qs) * 0.5:
                     continue
                 qn, _ = normalize_with_map(m.group(0))
-                if len(qn) < 10:
+                fn = _fuzzy_norm_zh(qn) if _CJK_RE.search(qn) else qn
+                if len(fn) < 8:
                     continue
-                qg2 = {qn[i : i + 2] for i in range(len(qn) - 1)}
+                qg2 = {fn[i : i + 2] for i in range(len(fn) - 1)}
                 if not qg2:
                     continue
                 best_score = 0.0

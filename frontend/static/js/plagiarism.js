@@ -33,9 +33,12 @@
     function sourceLabel(src) {
         var zh = isZh();
         if (src === "csl") return zh ? "CSL 中文论文" : "CSL Paper";
+        if (src === "gov") return zh ? "政府公文/报告" : "Gov Report";
+        if (src === "wiki") return zh ? "中文百科/Wiki" : "Chinese Wiki";
         if (src === "arxiv") return "arXiv";
         if (src === "patent") return zh ? "MNBVC 专利" : "MNBVC Patent";
         if (src === "openalex") return zh ? "OpenAlex 学术库" : "OpenAlex Scholarly";
+        if (src === "crossref") return "Crossref";
         if (src === "baike") return zh ? "百度百科" : "Baidu Baike";
         if (src === "reference") return zh ? "自定义对照文本" : "Custom Reference";
         return src || "";
@@ -52,6 +55,8 @@
         var s = st.sources || {};
         var parts = [];
         if (s.csl) parts.push((zh ? "中文论文 " : "CSL ") + s.csl.toLocaleString());
+        if (s.gov) parts.push((zh ? "公文 " : "Gov ") + s.gov.toLocaleString());
+        if (s.wiki) parts.push((zh ? "百科 " : "Wiki ") + s.wiki.toLocaleString());
         if (s.arxiv) parts.push("arXiv " + s.arxiv.toLocaleString());
         if (s.patent) parts.push((zh ? "专利 " : "Patents ") + s.patent.toLocaleString());
         var totalStr = (st.docs_count || 0).toLocaleString();

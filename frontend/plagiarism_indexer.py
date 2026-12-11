@@ -188,8 +188,14 @@ def index_arxiv_papers(conn, max_files: int = 0, max_docs_per_file: int = 0) -> 
         print(f"[indexer] arXiv shard done {p.name}: docs={total_docs} fps={total_fps}", flush=True)
 
 
-def index_patents(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
-    files = sorted(glob.glob(str(STORAGE_ROOT / "zh_papers" / "mnbvc_patent" / "*.jsonl.gz")))
+def _index_mnbvc_dir(
+    conn,
+    dir_glob: str,
+    source_name: str,
+    max_files: int = 0,
+    max_docs_per_file: int = 0,
+) -> None:
+    files = sorted(glob.glob(dir_glob))
     if max_files:
         files = files[:max_files]
     for fp in files:
@@ -197,7 +203,7 @@ def index_patents(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
         mtime = p.stat().st_mtime
         if _already_indexed(conn, str(p), mtime):
             continue
-        print(f"[indexer] indexing patent shard: {p.name}", flush=True)
+        print(f"[indexer] indexing {source_name} shard: {p.name}", flush=True)
         batch = []
         total_docs = 0
         total_fps = 0
@@ -210,17 +216,21 @@ def index_patents(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
                         continue
                     if obj.get("是否重复文件"):
                         continue
-                    paras = obj.get("段落") or []
-                    text = "\n".join(str(x.get("内容") or "").strip() for x in paras if isinstance(x, dict) and x.get("内容"))
+                    if "段落" in obj:
+                        paras = obj.get("段落") or []
+                        text = "\n".join(str(x.get("内容") or "").strip() for x in paras if isinstance(x, dict) and x.get("内容"))
+                        ext_id = str(obj.get("文件名") or f"{source_name}:{total_docs}")
+                    else:
+                        text = str(obj.get("text") or "").strip()
+                        ext_id = str(obj.get("id") or f"{source_name}:{p.stem}:{total_docs}")
                     if len(text) < 120:
                         continue
-                    ext_id = str(obj.get("文件名") or f"patent:{total_docs}")
                     first_line = next((ln.strip() for ln in text.splitlines() if len(ln.strip()) >= 6), ext_id)
-                    title = f"{ext_id} · {first_line[:100]}"
+                    title = f"{Path(ext_id).name} · {first_line[:100]}" if "/" in ext_id else f"{ext_id} · {first_line[:100]}"
                     fps = extract_fingerprints(text)
                     if not fps:
                         continue
-                    batch.append(("patent", ext_id, title, "", text, fps))
+                    batch.append((source_name, ext_id, title, "", text, fps))
                     if len(batch) >= BATCH_SIZE:
                         d, f = _insert_batch(conn, batch)
                         total_docs += d
@@ -241,13 +251,43 @@ def index_patents(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
             total_docs += d
             total_fps += f
         _mark_file(conn, str(p), mtime, total_docs, total_fps, "done")
-        print(f"[indexer] patent shard done {p.name}: docs={total_docs} fps={total_fps}", flush=True)
+        print(f"[indexer] {source_name} shard done {p.name}: docs={total_docs} fps={total_fps}", flush=True)
+
+
+def index_patents(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
+    _index_mnbvc_dir(
+        conn,
+        str(STORAGE_ROOT / "zh_papers" / "mnbvc_patent" / "*.jsonl.gz"),
+        "patent",
+        max_files=max_files,
+        max_docs_per_file=max_docs_per_file,
+    )
+
+
+def index_gov(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
+    _index_mnbvc_dir(
+        conn,
+        str(STORAGE_ROOT / "zh_papers" / "mnbvc_gov" / "*.jsonl.gz"),
+        "gov",
+        max_files=max_files,
+        max_docs_per_file=max_docs_per_file,
+    )
+
+
+def index_wiki(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
+    _index_mnbvc_dir(
+        conn,
+        str(STORAGE_ROOT / "zh_papers" / "mnbvc_wiki" / "*.jsonl.gz"),
+        "wiki",
+        max_files=max_files,
+        max_docs_per_file=max_docs_per_file,
+    )
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build/update SlopTotal plagiarism Winnowing index")
     ap.add_argument("--db", default=str(DEFAULT_DB_PATH))
-    ap.add_argument("--only", choices=["all", "csl", "arxiv", "patent"], default="all")
+    ap.add_argument("--only", choices=["all", "csl", "gov", "wiki", "arxiv", "patent"], default="all")
     ap.add_argument("--max-files", type=int, default=0)
     ap.add_argument("--max-docs-per-file", type=int, default=0)
     args = ap.parse_args()
@@ -256,6 +296,10 @@ def main() -> int:
     try:
         if args.only in ("all", "csl"):
             index_csl(conn)
+        if args.only in ("all", "gov"):
+            index_gov(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
+        if args.only in ("all", "wiki"):
+            index_wiki(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
         if args.only in ("all", "patent"):
             index_patents(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
         if args.only in ("all", "arxiv"):
