@@ -57,7 +57,7 @@ UPSTREAM_HOST = os.getenv("WAKE_UPSTREAM_HOST", "127.0.0.1")
 UPSTREAM_PORT = int(os.getenv("WAKE_UPSTREAM_PORT", "8000"))
 CONTAINER_NAME = os.getenv("WAKE_CONTAINER_NAME", "sloptotal")
 IDLE_TIMEOUT = int(os.getenv("IDLE_TIMEOUT_SECONDS", "900"))  # 15 minutes
-PRELOAD_TARGET = int(os.getenv("WAKE_PRELOAD_TARGET", "15"))
+PRELOAD_TARGET = int(os.getenv("WAKE_PRELOAD_TARGET", "27"))
 WAKE_WAIT_TIMEOUT = int(os.getenv("WAKE_WAIT_TIMEOUT", "180"))
 REMOTE_GPU_URL = os.getenv("REMOTE_GPU_URL", "").strip().rstrip("/")
 

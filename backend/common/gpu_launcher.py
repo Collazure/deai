@@ -81,6 +81,14 @@ OLLAMA_PORT = 11434
 SYNC_MANIFEST_URL = "https://sloptotal.mon1tr.com/api/sync/manifest"
 SYNC_BUNDLE_URL = "https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz"
 CALIBRATION_LIVE_URL = "https://sloptotal.mon1tr.com/api/calibration/live"
+POLISH_CONFIG_URL = os.getenv(
+    "SLOPTOTAL_POLISH_CONFIG_URL",
+    "https://sloptotal.mon1tr.com/static/backend-config/polish_config.json",
+).strip()
+POLISH_CONFIG_CACHE = WORK_DIR / ".sloptotal_polish_config.json"
+BACKEND_VERSION_FALLBACK = "2026.12.11.1"
+_polish_cfg_cache: dict = {}
+_polish_cfg_fetched_at: float = 0.0
 PRIMARY_ORIGIN = "https://sloptotal.mon1tr.com"
 POLISH_MODEL = (
     os.getenv("POLISH_MODEL")
@@ -226,12 +234,64 @@ def _detect_gpu_info() -> dict:
     }
 
 
+def _sync_remote_polish_config(force: bool = False) -> dict:
+    """Fetch server-driven polish prompts/model priorities so strategy updates need no backend release."""
+    global _polish_cfg_cache, _polish_cfg_fetched_at
+    now = time.monotonic()
+    if not force and _polish_cfg_cache and (now - _polish_cfg_fetched_at) < 300:
+        return _polish_cfg_cache
+    if not _polish_cfg_cache and POLISH_CONFIG_CACHE.is_file():
+        try:
+            _polish_cfg_cache = json.loads(POLISH_CONFIG_CACHE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    try:
+        req = urllib.request.Request(
+            POLISH_CONFIG_URL,
+            headers={"User-Agent": "SlopTotal-GPU-Launcher/1.0", "Cache-Control": "no-cache"},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            cfg = json.loads(resp.read().decode("utf-8"))
+        if isinstance(cfg, dict) and cfg:
+            _polish_cfg_cache = cfg
+            _polish_cfg_fetched_at = now
+            try:
+                POLISH_CONFIG_CACHE.write_text(
+                    json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+            except Exception:
+                pass
+    except Exception:
+        _polish_cfg_fetched_at = now
+    return _polish_cfg_cache
+
+
+def _get_polish_config() -> dict:
+    return _sync_remote_polish_config(force=False)
+
+
+def _read_backend_code_version() -> str:
+    mf = WORK_DIR / ".sloptotal_manifest.json"
+    if mf.is_file():
+        try:
+            v = str(json.loads(mf.read_text(encoding="utf-8")).get("version") or "").strip()
+            if v:
+                return v
+        except Exception:
+            pass
+    return BACKEND_VERSION_FALLBACK
+
+
 def _select_polish_model(gpu_info: dict | None = None) -> str:
-    """Choose the installed model from total VRAM, honoring an explicit override."""
+    """Choose the installed model from total VRAM, honoring an explicit override or server config."""
     if POLISH_MODEL:
         return POLISH_MODEL
     info = gpu_info if gpu_info is not None else _detect_gpu_info()
-    return "sloptotal-deai-qwen3" if info["gpu_tier"] == "high" else "sloptotal-deai"
+    cfg = _get_polish_config()
+    if info["gpu_tier"] == "high":
+        return str(cfg.get("polish_model_high") or "sloptotal-deai-qwen3")
+    return str(cfg.get("polish_model_default") or "sloptotal-deai")
 
 
 def _detect_gpu_name() -> str:
@@ -424,6 +484,12 @@ def sync_from_server() -> dict:
         result["calibration_updated_at"] = cal_res.get("updated_at")
     except Exception as e:
         result["calibration_warning"] = str(e)
+
+    try:
+        _sync_remote_polish_config(force=True)
+        result["polish_config_synced"] = True
+    except Exception as e:
+        result["polish_config_warning"] = str(e)
 
     return result
 
@@ -740,13 +806,18 @@ def _call_ollama_chat(
 
 
 def _deconstruct_paragraph_ollama(paragraph: str, keep_alive: str) -> str:
-    prompt = (
-        "请将下面这段中文拆解为纯事实要点列表（每行一条），严格遵守：\n"
-        "1. 必须原样保留所有数字、年份、百分比、专有名词、引号内原话以及 [1]、[6-7] 等全部文献角标；\n"
-        "2. 彻底剥离修辞、评价性形容词、排比结构和“综上所述/值得注意的是/然而/不仅如此”等过渡词；\n"
-        "3. 只输出纯事实要点列表，不要任何开场白或解释。\n\n"
-        f"原文：\n{paragraph}"
-    )
+    cfg = _get_polish_config()
+    tpl = cfg.get("deconstruct_prompt_template")
+    if isinstance(tpl, str) and "{paragraph}" in tpl:
+        prompt = tpl.format(paragraph=paragraph)
+    else:
+        prompt = (
+            "请将下面这段中文拆解为纯事实要点列表（每行一条），严格遵守：\n"
+            "1. 必须原样保留所有数字、年份、百分比、专有名词、引号内原话以及 [1]、[6-7] 等全部文献角标；\n"
+            "2. 彻底剥离修辞、评价性形容词、排比结构和“综上所述/值得注意的是/然而/不仅如此”等过渡词；\n"
+            "3. 只输出纯事实要点列表，不要任何开场白或解释。\n\n"
+            f"原文：\n{paragraph}"
+        )
     return _call_ollama_chat(prompt, temperature=0.35, keep_alive=keep_alive)
 
 
@@ -759,16 +830,21 @@ def _redraft_from_bullets_ollama(
     # NOTE: do not inject a raw "low-AI" sample paragraph here. A 7B model
     # tends to rewrite the sample instead of the target instructions, which
     # produced duplicated truncated fragments in real documents.
-    prompt = (
-        "请严格根据下面的【事实要点】，用自然、克制、规范的中文学术书面语重新写一段连贯的正文：\n"
-        "1. 必须完整涵盖【事实要点】中的全部主题与事实，原样保留所有数字、年份、专有名词、引语、数字后的单位（万元/亿元/%等）及 [1]、[6-7] 等文献角标；\n"
-        "2. 严禁使用“综上所述”“值得注意的是”“不仅如此”“与此同时”“然而”“从而”“显著”“重要着力点”等 AI 高频套话与对称排比句；\n"
-        "3. 句长要有明显起伏（短句与中等长句自然穿插），避免机械的总分总八股；\n"
-        "4. 改写后的篇幅与原文接近（上下浮动不超过 20%），不要过度压缩；\n"
-        "5. 必须使用规范学术书面语，严禁口语、网络流行语、脏话、虚构的访谈或第一人称对话；\n"
-        "6. 只输出重写后的正文段落，不要标题、列表符号、解释或引号。\n\n"
-        f"【事实要点】：\n{bullets}"
-    )
+    cfg = _get_polish_config()
+    tpl = cfg.get("redraft_prompt_template")
+    if isinstance(tpl, str) and "{bullets}" in tpl:
+        prompt = tpl.format(bullets=bullets)
+    else:
+        prompt = (
+            "请严格根据下面的【事实要点】，用自然、克制、规范的中文学术书面语重新写一段连贯的正文：\n"
+            "1. 必须完整涵盖【事实要点】中的全部主题与事实，原样保留所有数字、年份、专有名词、引语、数字后的单位（万元/亿元/%等）及 [1]、[6-7] 等文献角标；\n"
+            "2. 严禁使用“综上所述”“值得注意的是”“不仅如此”“与此同时”“然而”“从而”“显著”“重要着力点”等 AI 高频套话与对称排比句；\n"
+            "3. 句长要有明显起伏（短句与中等长句自然穿插），避免机械的总分总八股；\n"
+            "4. 改写后的篇幅与原文接近（上下浮动不超过 20%），不要过度压缩；\n"
+            "5. 必须使用规范学术书面语，严禁口语、网络流行语、脏话、虚构的访谈或第一人称对话；\n"
+            "6. 只输出重写后的正文段落，不要标题、列表符号、解释或引号。\n\n"
+            f"【事实要点】：\n{bullets}"
+        )
     if round_idx > 0 or cand_idx > 0:
         prompt += "\n\n（请换用与上一版不同的切入顺序与句式节奏，进一步降低机械感。）"
     temp = round(min(0.85, 0.70 + 0.05 * round_idx + 0.03 * cand_idx), 2)
@@ -1051,13 +1127,15 @@ def _direct_rewrite_ollama(
     if training_format and "[[" not in paragraph:
         # The DPO pairs were built as system=_TRAIN_SYSTEM_PROMPT, user=<raw
         # paragraph>; this is the distribution the fine-tune actually saw.
+        cfg = _get_polish_config()
+        sys_prompt = str(cfg.get("train_system_prompt") or _TRAIN_SYSTEM_PROMPT)
         return _call_ollama_chat(
             paragraph,
             temperature=round(max(0.55, min(1.00, temperature)), 2),
             keep_alive=keep_alive,
             num_predict=1536,
             num_ctx=4096,
-            system=_TRAIN_SYSTEM_PROMPT,
+            system=sys_prompt,
         )
     # No few-shot sample paragraph here either: see _redraft_from_bullets_ollama.
     if strength <= 0.35:
@@ -1087,18 +1165,33 @@ def _direct_rewrite_ollama(
     hit_anchors = [a for a in (anchors or []) if a and a in paragraph]
     if hit_anchors:
         keep_note += f"核心术语必须原样保留：{'、'.join(hit_anchors[:8])}；\n"
-    prompt = (
-        "请用自然、平实、非对称句式的中文学术书面语改写下面这段中文，彻底消除 AI 统计指纹：\n"
-        + placeholder_note
-        + keep_note
-        + "3. 删掉所有空洞副词与套话（极大地/深刻地/显著地/综上所述/值得注意的是/不仅如此/与此同时/由此可见/毋庸置疑/赋能/助力/抓手/闭环/底层逻辑/深度融合/范式/生态/维度）；\n"
-        "4. 拆散“不仅…而且…”“一方面…另一方面…”和四字格三连排比，改写为直截了当的主谓宾或因果陈述；\n"
-        "5. 刻意制造长短句反差：穿插 10 字以内的短句与 35 字以上的长复句，严禁每句长度均匀；\n"
-        "6. 用自然的人类书面语，允许适度不工整，但严禁脏话、网络流行语和虚构的访谈口吻；\n"
-        f"7. {strength_note}"
-        "8. 只输出改写后的正文，不要任何解释或引号。\n"
-        f"原文：\n{paragraph}"
+    cfg = _get_polish_config()
+    cliche_list = str(
+        cfg.get("cliche_ban_list")
+        or "极大地/深刻地/显著地/综上所述/值得注意的是/不仅如此/与此同时/由此可见/毋庸置疑/赋能/助力/抓手/闭环/底层逻辑/深度融合/范式/生态/维度"
     )
+    tpl = cfg.get("direct_rewrite_prompt_template")
+    if isinstance(tpl, str) and "{paragraph}" in tpl:
+        prompt = tpl.format(
+            placeholder_note=placeholder_note,
+            keep_note=keep_note,
+            cliche_ban_list=cliche_list,
+            strength_note=strength_note,
+            paragraph=paragraph,
+        )
+    else:
+        prompt = (
+            "请用自然、平实、非对称句式的中文学术书面语改写下面这段中文，彻底消除 AI 统计指纹：\n"
+            + placeholder_note
+            + keep_note
+            + f"3. 删掉所有空洞副词与套话（{cliche_list}）；\n"
+            "4. 拆散“不仅…而且…”“一方面…另一方面…”和四字格三连排比，改写为直截了当的主谓宾或因果陈述；\n"
+            "5. 刻意制造长短句反差：穿插 10 字以内的短句与 35 字以上的长复句，严禁每句长度均匀；\n"
+            "6. 用自然的人类书面语，允许适度不工整，但严禁脏话、网络流行语和虚构的访谈口吻；\n"
+            f"7. {strength_note}"
+            "8. 只输出改写后的正文，不要任何解释或引号。\n"
+            f"原文：\n{paragraph}"
+        )
     return _call_ollama_chat(
         prompt,
         temperature=round(max(0.55, min(1.00, temperature)), 2),
@@ -1845,9 +1938,18 @@ class LauncherHandler(BaseHTTPRequestHandler):
                     "work_dir": str(WORK_DIR),
                     "worker_device": WORKER_DEVICE,
                     "semantic_enabled": SEMANTIC_ENABLED,
-                    "version": "2026.12.08",
+                    "version": _read_backend_code_version(),
                 },
             )
+            return
+        if path == "/launcher/update/check":
+            try:
+                import update as _st_update
+                plan = _st_update.check_update(WORK_DIR, timeout=8.0)
+                plan.pop("manifest", None)
+                self._send_json(200, plan)
+            except Exception as e:
+                self._send_json(502, {"ok": False, "error": f"Update check failed: {e}"})
             return
 
         if any(path.startswith(prefix) for prefix in PROXY_PREFIXES):
@@ -1878,6 +1980,21 @@ class LauncherHandler(BaseHTTPRequestHandler):
         if path == "/launcher/stop":
             stop_worker_and_unload()
             self._send_json(200, {"status": "stopped", "worker_state": "standby"})
+            return
+
+        if path == "/launcher/update/apply":
+            try:
+                import update as _st_update
+                res = _st_update.apply_update(WORK_DIR, timeout=30.0)
+                self._send_json(200, res)
+                if res.get("restart_required"):
+                    def _delayed_reexec() -> None:
+                        time.sleep(0.6)
+                        stop_worker_and_unload()
+                        os.execv(sys.executable, [sys.executable] + sys.argv)
+                    threading.Thread(target=_delayed_reexec, daemon=True).start()
+            except Exception as e:
+                self._send_json(502, {"ok": False, "error": f"Update failed: {e}"})
             return
 
         if path == "/api/calibration/sync":
@@ -2111,7 +2228,50 @@ class LauncherHandler(BaseHTTPRequestHandler):
                     pass
 
 
+def _startup_update_check() -> None:
+    if os.getenv("SLOPTOTAL_NO_UPDATE_CHECK") == "1":
+        return
+    try:
+        import update as _st_update
+        plan = _st_update.check_update(WORK_DIR, timeout=4.0)
+    except Exception as e:
+        print(f"[sloptotal] Update check skipped ({e})", flush=True)
+        return
+    if plan.get("up_to_date"):
+        return
+    print(
+        f"[sloptotal] Backend update available: {plan['current_version']} -> {plan['remote_version']} "
+        f"(+{plan['add_count']} add, ~{plan['update_count']} update, -{plan['delete_count']} delete)",
+        flush=True,
+    )
+    if plan.get("notes"):
+        print(f"[sloptotal] Notes: {plan['notes']}", flush=True)
+    should_apply = os.getenv("SLOPTOTAL_AUTO_UPDATE") == "1"
+    if not should_apply and sys.stdin.isatty():
+        try:
+            ans = input("[sloptotal] Update backend before starting? [y/N]: ").strip().lower()
+            should_apply = ans in ("y", "yes")
+        except EOFError:
+            should_apply = False
+    if should_apply:
+        try:
+            res = _st_update.apply_update(WORK_DIR, timeout=30.0)
+            print(
+                f"[sloptotal] Updated to {res['remote_version']} "
+                f"(+{len(res['added'])} ~{len(res['updated'])} -{len(res['deleted'])}).",
+                flush=True,
+            )
+            if res.get("restart_required"):
+                print("[sloptotal] Restarting launcher...", flush=True)
+                os.execv(sys.executable, [sys.executable] + sys.argv)
+        except Exception as e:
+            print(f"[sloptotal] Update failed, continuing with current version: {e}", flush=True)
+    else:
+        print("[sloptotal] Skipped update. Run ./update.sh (or update.bat) or update from Compute Allocation.", flush=True)
+
+
 def main() -> None:
+    _startup_update_check()
     FEEDBACK_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
 

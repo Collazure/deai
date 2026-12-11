@@ -231,6 +231,21 @@
                 + localLauncherState.polish_model + spec;
         }
 
+        var verEl = document.getElementById("compute-backend-ver");
+        var chkUpdBtn = document.getElementById("compute-check-update-btn");
+        var appUpdBtn = document.getElementById("compute-apply-update-btn");
+        if (verEl) {
+            verEl.textContent = (localLauncherState && localLauncherState.version)
+                ? localLauncherState.version
+                : (lang === "zh" ? "未连接" : "Offline");
+        }
+        if (chkUpdBtn) {
+            chkUpdBtn.disabled = !isLocalOnline();
+        }
+        if (appUpdBtn && !isLocalOnline()) {
+            appUpdBtn.hidden = true;
+        }
+
         // Backend folder: auto-detected by the launcher (/launcher/status.work_dir).
         // The browser cannot choose a filesystem path; change it with SLOPTOTAL_HOME.
         var wdEl = document.getElementById("local-work-dir");
@@ -526,6 +541,73 @@
                 probeStatus();
                 var dlg = document.getElementById("compute-dialog");
                 if (dlg) dlg.close();
+            });
+        }
+
+        var chkUpdBtn = document.getElementById("compute-check-update-btn");
+        var appUpdBtn = document.getElementById("compute-apply-update-btn");
+        var updSt = document.getElementById("compute-update-status");
+        if (chkUpdBtn) {
+            chkUpdBtn.addEventListener("click", function () {
+                var lang = (window.ST_I18N && window.ST_I18N.getLang()) || "en";
+                if (!isLocalOnline()) {
+                    if (updSt) updSt.textContent = lang === "zh" ? "本机后端未连接。" : "Local backend is offline.";
+                    return;
+                }
+                chkUpdBtn.disabled = true;
+                if (appUpdBtn) appUpdBtn.hidden = true;
+                if (updSt) updSt.textContent = lang === "zh" ? "正在检查更新…" : "Checking for updates…";
+                fetch(getLocalUrl() + "/launcher/update/check", { cache: "no-store" })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (!d || !d.ok) throw new Error((d && d.error) || "Check failed");
+                        if (d.up_to_date) {
+                            if (updSt) updSt.textContent = (lang === "zh" ? "已是最新版本：" : "Already up to date: ") + d.remote_version;
+                        } else {
+                            var summary = "+" + d.add_count + " / ~" + d.update_count + " / -" + d.delete_count;
+                            if (updSt) {
+                                updSt.textContent = (lang === "zh" ? "发现新版本 " : "Update available: ")
+                                    + d.current_version + " → " + d.remote_version + " (" + summary + ")"
+                                    + (d.notes ? " · " + d.notes : "");
+                            }
+                            if (appUpdBtn) appUpdBtn.hidden = false;
+                        }
+                    })
+                    .catch(function (e) {
+                        if (updSt) updSt.textContent = (lang === "zh" ? "检查失败：" : "Check failed: ") + (e.message || e);
+                    })
+                    .finally(function () {
+                        chkUpdBtn.disabled = !isLocalOnline();
+                    });
+            });
+        }
+        if (appUpdBtn) {
+            appUpdBtn.addEventListener("click", function () {
+                var lang = (window.ST_I18N && window.ST_I18N.getLang()) || "en";
+                appUpdBtn.disabled = true;
+                if (chkUpdBtn) chkUpdBtn.disabled = true;
+                if (updSt) updSt.textContent = lang === "zh" ? "正在增量更新本地后端…" : "Applying incremental update…";
+                fetch(getLocalUrl() + "/launcher/update/apply", { method: "POST" })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (!d || !d.ok) throw new Error((d && d.error) || "Update failed");
+                        if (updSt) {
+                            updSt.textContent = (lang === "zh" ? "已更新至 " : "Updated to ")
+                                + d.remote_version
+                                + (d.restart_required
+                                    ? (lang === "zh" ? "（守护端正在自动重启…）" : " (launcher restarting…)")
+                                    : "");
+                        }
+                        appUpdBtn.hidden = true;
+                        setTimeout(function () { probeStatus(); }, d.restart_required ? 1800 : 400);
+                    })
+                    .catch(function (e) {
+                        if (updSt) updSt.textContent = (lang === "zh" ? "更新失败：" : "Update failed: ") + (e.message || e);
+                    })
+                    .finally(function () {
+                        appUpdBtn.disabled = false;
+                        if (chkUpdBtn) chkUpdBtn.disabled = false;
+                    });
             });
         }
 

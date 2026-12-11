@@ -89,6 +89,17 @@
                     <option value="">—</option>
                 </select>
             </div>
+
+            <div class="st-form-group" id="compute-update-group" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle, rgba(0,0,0,0.08))">
+                <div class="st-inline-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                    <span style="font-size:13px"><strong data-i18n="compute.backend_ver">Local Backend:</strong> <span id="compute-backend-ver">—</span></span>
+                    <div class="st-inline-row" style="gap:6px">
+                        <button type="button" id="compute-check-update-btn" class="st-btn st-btn--secondary" style="padding:4px 10px;font-size:12.5px;min-height:auto" data-i18n="compute.check_update">Check Updates</button>
+                        <button type="button" id="compute-apply-update-btn" class="st-btn st-btn--primary" hidden style="padding:4px 10px;font-size:12.5px;min-height:auto" data-i18n="compute.apply_update">Update Now</button>
+                    </div>
+                </div>
+                <p class="st-dialog__status" id="compute-update-status" style="margin:6px 0 0"></p>
+            </div>
         </div>
         <div class="st-dialog__foot">
             <button type="button" class="st-btn st-btn--ghost" data-close-dialog data-i18n="common.close">Close</button>
@@ -187,8 +198,8 @@
         </div>
     </dialog>
 
-    <script src="/static/js/compute.js?v=20261206c"></script>
-    <script src="/static/js/i18n.js?v=20261208f"></script>
+    <script src="/static/js/compute.js?v=20261211a"></script>
+    <script src="/static/js/i18n.js?v=20261211b"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>
