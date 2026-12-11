@@ -27,6 +27,7 @@
     var scalpelBtn = document.getElementById("polish-scalpel-btn");
     var scalpelAutoBtn = document.getElementById("polish-scalpel-auto-btn");
     var autoScalpelChk = document.getElementById("polish-auto-scalpel");
+    var autoScalpelWrap = document.getElementById("polish-auto-scalpel-wrap");
     var scalpelPanel = document.getElementById("polish-scalpel-panel");
     var beforePill = document.getElementById("polish-before-pill");
     var strengthLabel = document.getElementById("polish-strength-label");
@@ -598,13 +599,15 @@
             return;
         }
         var pol = window.ST_COMPUTE ? window.ST_COMPUTE.resolvePolishBackend() : { type: "none" };
-        if (pol.type === "none") {
-            showNotice(zh ? "请先配置本地 GPU 或自定义 LLM API 后再执行手术刀精修。" : "Configure a Local GPU or LLM API first.");
+        if (pol.type !== "local") {
+            if (!fromAuto) {
+                showNotice(zh ? "“一键精修”仅在本地 GPU 模式下启用（通用 LLM API 改写单句降分效果不佳，已下线）。" : "One-Click Refine is enabled only in Local GPU mode.");
+            }
             return;
         }
         if (scalpelAutoBtn) {
             scalpelAutoBtn.disabled = true;
-            scalpelAutoBtn.textContent = zh ? "手术刀精修中…" : "Refining…";
+            scalpelAutoBtn.textContent = zh ? "精修中…" : "Refining…";
         }
         if (!fromAuto) {
             activePolishCancelled = false;
@@ -641,7 +644,7 @@
                 var segIdx = targetIdxs[k];
                 var seg = scalpelState.segments[segIdx];
                 var pct = 90 + Math.round((8 * (k + 1)) / targetIdxs.length);
-                setProgress(pct, (zh ? "一键手术刀精修高分句 " : "Scalpel refining sentence ") + (k + 1) + "/" + targetIdxs.length + "…");
+                setProgress(pct, (zh ? "正在精修高分句 " : "Refining sentence ") + (k + 1) + "/" + targetIdxs.length + "…");
                 try {
                     await rewriteSingleSentence(segIdx);
                     if (seg.candidate && seg.candidate !== seg.core) {
@@ -662,19 +665,19 @@
             renderScalpelPanel(false);
             renderSlopPanel("result");
             if (autoRecheckChk && autoRecheckChk.checked && outputEl.value.trim() && !activePolishCancelled) {
-                setProgress(98, zh ? "正在复测精修后最终 AI 分数…" : "Re-checking final score after scalpel…");
+                setProgress(98, zh ? "正在复测精修后最终 AI 分数…" : "Re-checking final score after refine…");
                 var postRep = await analyzeText(outputEl.value);
                 var postSc = postRep.overall_score;
                 afterPill.textContent = "After: " + postSc;
                 afterPill.hidden = false;
-                setProgress(100, (zh ? "一键手术刀精修完成：替换 " + applied + "/" + targetIdxs.length + " 句，当前得分 " + postSc : "Scalpel refined " + applied + "/" + targetIdxs.length + " sentence(s); score " + postSc));
+                setProgress(100, (zh ? "一键精修完成：替换 " + applied + "/" + targetIdxs.length + " 句，当前得分 " + postSc : "Refined " + applied + "/" + targetIdxs.length + " sentence(s); score " + postSc));
             } else {
-                setProgress(100, zh ? "一键手术刀精修完成：已优化 " + applied + "/" + targetIdxs.length + " 句。" : "Scalpel refined " + applied + "/" + targetIdxs.length + " sentence(s).");
+                setProgress(100, zh ? "一键精修完成：已优化 " + applied + "/" + targetIdxs.length + " 句。" : "Refined " + applied + "/" + targetIdxs.length + " sentence(s).");
             }
         } finally {
             if (scalpelAutoBtn) {
                 scalpelAutoBtn.disabled = !(outputEl.value || "").trim();
-                scalpelAutoBtn.textContent = zh ? "一键手术刀压分" : "One-Click Scalpel Refine";
+                scalpelAutoBtn.textContent = zh ? "一键精修" : "One-Click Refine";
             }
             if (!fromAuto) {
                 runBtn.disabled = false;
@@ -731,6 +734,15 @@
             detEl.textContent = det === "local"
                 ? (lang === "zh" ? "本机显卡 (27 引擎)" : "Local GPU (27 engines)")
                 : (lang === "zh" ? "服务器 CPU (快速核心引擎)" : "Server CPU (Fast active engines)");
+        }
+        if (scalpelAutoBtn) {
+            scalpelAutoBtn.textContent = zh ? "一键精修" : "One-Click Refine";
+        }
+        if (autoScalpelWrap) {
+            autoScalpelWrap.hidden = (pol.type !== "local");
+        }
+        if (scalpelAutoBtn) {
+            scalpelAutoBtn.hidden = (pol.type !== "local");
         }
         if (crossModelWrap && window.ST_COMPUTE && window.ST_COMPUTE.getAuth) {
             var auth = window.ST_COMPUTE.getAuth();
