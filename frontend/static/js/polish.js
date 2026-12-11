@@ -1318,7 +1318,15 @@
         return await callClientLlmRaw(api, sysBack, pivotText, 0.78, maxTokBack, true);
     }
 
+    function prewashAiSlop(text) {
+        var s = String(text || "").trim();
+        var washed = s.replace(/^(?:综上所述|值得注意的是|不仅如此|与此同时|由此可见|毋庸置疑|显而易见|总的来说)[，,]\s*/, "");
+        if (washed && washed.length >= 30 && washed !== s) return washed;
+        return s;
+    }
+
     async function rewriteWithClientLlm(api, paragraph, score, round, topHints, styleAnchors, variant) {
+        paragraph = prewashAiSlop(paragraph);
         var isZh = /[\u4e00-\u9fff]/.test(paragraph);
         var targetLen = isZh ? paragraph.length : paragraph.split(/\s+/).length;
         var minLen = Math.round(targetLen * 0.82);
@@ -1343,8 +1351,8 @@
                 : "\nRound 3 restructuring: Reorder sub-clauses and vary openings while keeping exact meaning and all factual details intact.";
         } else {
             roundNote = isZh
-                ? "\n改写重点：删去“不仅/此外/由此可见/值得注意的是/赋能/重塑”等套话及空洞修饰语，打破对称排比并拆短过长复句，保留原段落人称、文风体裁和完整语义。"
-                : "\nRewrite focus: Cut stock AI transitions and symmetrical phrasing, split long sentences unevenly, and preserve original register and full meaning.";
+                ? "\n改写重点：删去“极大地/深刻地/显著地/全面地/有效地/不可忽视/毋庸置疑/众所周知/不仅/此外/由此可见/值得注意的是/赋能/抓手/闭环/底层逻辑/深度融合/范式/生态/维度”等套话及四字格三连排比，拆散“不仅…而且…”“一方面…另一方面…”，刻意穿插 ≤12 字短句与 35+ 字长复句。"
+                : "\nRewrite focus: Cut stock AI transitions and symmetrical phrasing, split long sentences unevenly (mix <=10-word and 30+-word clauses), and preserve original register and full meaning.";
         }
 
         var strength = getStrength();
@@ -1368,7 +1376,7 @@
         var kwAnchorNote = buildAnchorInstruction(paragraph, isZh);
 
         var sysPrompt = isZh
-            ? "请对下面这段中文进行“降 AI 痕迹但严格忠于原意”的改写（当前检测分：" + score + "/100，目标字数 " + minLen + "–" + maxLen + " 字）。\n必须遵守：\n1. 严格保持原文核心意思、逻辑关系、人称视角、所有数字、年份、专有名词、引语及 [1]/[3-4] 角标，严禁缩写成一句话，严禁扩写偏题或生成无意义内容/免责声明；\n2. 保持规范中文标点，仅通过调整句式节奏、拆短长句和替换 AI 套话来降低检测分；\n3. 仅输出改写后的单段正文，不要输出解释、引号或 Markdown 标记。" + regHint + hintLine + roundNote + kwAnchorNote + anchorBlock + strengthNote + restructureNote
+            ? "请对下面这段中文进行“降 AI 痕迹但严格忠于原意”的改写（当前检测分：" + score + "/100，目标字数 " + minLen + "–" + maxLen + " 字）。\n必须遵守：\n1. 仅当原文包含数字、年份、专有名词、引语及 [1]/[3-4] 角标时原样保留，原文没有时严禁凭空添加；严禁缩写成一句话，严禁扩写偏题或生成免责声明；\n2. 保持规范中文标点，通过拆散长句、穿插短句和替换 AI 套话来降低检测分；\n3. 仅输出改写后的单段正文，不要输出解释、引号或 Markdown 标记。" + regHint + hintLine + roundNote + kwAnchorNote + anchorBlock + strengthNote + restructureNote
             : "Rewrite the paragraph to reduce AI-detection patterns while staying 100% faithful to the original meaning, register, and length (" + minLen + "–" + maxLen + " words, current AI score: " + score + "/100).\nRules:\n1. Preserve all arguments, numbers, dates, names, and citations; do NOT summarize away content or invent meta-text.\n2. Output ONLY the rewritten single paragraph." + regHint + hintLine + roundNote + kwAnchorNote + anchorBlock + strengthNote + restructureNote;
 
         var temp = variant === "pragmatic" ? 0.80 : (round === 1 ? 0.72 : (round >= 3 ? 0.85 : 0.78));
@@ -1477,9 +1485,9 @@
             }
             await evaluateCandidates(r1Res, "R1");
 
-            // Round 2 (only if still >= threshold): Parallel Pivot Back-Translation (or Outline-Redraft) + Contrastive Rewrite
-            // (uses secondary model family when Cross-Model Assist is enabled)
-            if (bestScore >= threshold) {
+            // Round 2 (only if still >= threshold and Round 1 didn't already achieve a massive >=25 pt drop near threshold):
+            var r1Drop = initialScore - bestScore;
+            if (bestScore >= threshold && !(r1Drop >= 25 && bestScore < threshold + 5)) {
                 var r2Api = secondaryApi || api;
                 var r2Label = secondaryApi ? ("cross-model " + r2Api.name) : (opts.pivot ? "R2/2 pivot + contrast" : "R2/2 parallel");
                 setProgress(pctStart + pctSpan * 0.5, progressPrefix + " (" + r2Label + ", best " + bestScore + ")…");
@@ -1743,19 +1751,28 @@
                     }
                 }
             } else {
-                // Pre-scan paragraphs so we can extract low-AI human-like paragraphs from the same
+                // Pre-scan paragraphs (3-way batched) so we can extract low-AI human-like paragraphs from the same
                 // document as Few-Shot style anchors before rewriting high-AI hotspots.
                 var paraReports = {};
                 var anchorCandidates = [];
-                for (var s = 0; s < eligibleIdx.length; s++) {
-                    var sIdx = eligibleIdx[s];
-                    var sText = lines[sIdx].trim();
-                    setProgress(10 + (18 * s) / eligibleIdx.length, "Step 1/3: Scanning paragraph " + (s + 1) + "/" + eligibleIdx.length + "…");
-                    var sRep = await analyzeText(sText);
-                    paraReports[sIdx] = sRep;
-                    if (sRep.overall_score < 25) {
-                        anchorCandidates.push({ score: sRep.overall_score, text: sText });
+                var scanConcurrency = 3;
+                for (var s = 0; s < eligibleIdx.length; s += scanConcurrency) {
+                    if (activePolishCancelled) {
+                        hideProgress();
+                        showNotice(polishLang() === "zh" ? "已停止当前改写任务。" : "Polish task stopped.");
+                        return;
                     }
+                    var batch = eligibleIdx.slice(s, s + scanConcurrency);
+                    setProgress(10 + (18 * s) / eligibleIdx.length, "Step 1/3: Scanning paragraphs " + (s + 1) + "–" + Math.min(s + batch.length, eligibleIdx.length) + "/" + eligibleIdx.length + "…");
+                    var batchReports = await Promise.all(batch.map(function (bIdx) {
+                        return analyzeText(lines[bIdx].trim()).then(function (rep) { return { idx: bIdx, rep: rep }; });
+                    }));
+                    batchReports.forEach(function (entry) {
+                        paraReports[entry.idx] = entry.rep;
+                        if (entry.rep.overall_score < 25) {
+                            anchorCandidates.push({ score: entry.rep.overall_score, text: lines[entry.idx].trim() });
+                        }
+                    });
                 }
                 anchorCandidates.sort(function (a, b) { return a.score - b.score; });
                 var styleAnchors = anchorCandidates.slice(0, 2).map(function (a) { return a.text; });

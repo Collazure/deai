@@ -1081,20 +1081,20 @@ def _direct_rewrite_ollama(
     else:
         placeholder_note = ""
         keep_note = (
-            "1. 数字、百分比、单位、年份、专有名词和 [1]、[6-7] 等文献角标必须原样保留，"
-            "不得增删或改动；\n"
+            "1. 仅当原文包含数字、百分比、单位、年份、专有名词和 [1]、[6-7] 等文献角标时必须原样保留；"
+            "原文没有数字或角标时严禁凭空添加；\n"
         )
     hit_anchors = [a for a in (anchors or []) if a and a in paragraph]
     if hit_anchors:
         keep_note += f"核心术语必须原样保留：{'、'.join(hit_anchors[:8])}；\n"
     prompt = (
-        "请用自然、规范的中文学术书面语改写下面这段中文，降低 AI 生成痕迹：\n"
+        "请用自然、平实、非对称句式的中文学术书面语改写下面这段中文，彻底消除 AI 统计指纹：\n"
         + placeholder_note
         + keep_note
-        + "3. 删掉所有 AI 套话（综上所述/值得注意的是/不仅如此/然而/从而等）与对称排比；\n"
-        "4. 长度与原文接近，长短句自然错落；\n"
-        "5. 用自然的人类书面语，学术但不僵硬，允许适度不工整，但严禁脏话、网络流行语和虚构的访谈口吻；\n"
-        "6. 必须实质改写句式与语序，不能只替换个别词语或照抄原文；\n"
+        + "3. 删掉所有空洞副词与套话（极大地/深刻地/显著地/综上所述/值得注意的是/不仅如此/与此同时/由此可见/毋庸置疑/赋能/助力/抓手/闭环/底层逻辑/深度融合/范式/生态/维度）；\n"
+        "4. 拆散“不仅…而且…”“一方面…另一方面…”和四字格三连排比，改写为直截了当的主谓宾或因果陈述；\n"
+        "5. 刻意制造长短句反差：穿插 10 字以内的短句与 35 字以上的长复句，严禁每句长度均匀；\n"
+        "6. 用自然的人类书面语，允许适度不工整，但严禁脏话、网络流行语和虚构的访谈口吻；\n"
         f"7. {strength_note}"
         "8. 只输出改写后的正文，不要任何解释或引号。\n"
         f"原文：\n{paragraph}"
@@ -1396,6 +1396,20 @@ def _style_surgery(text: str) -> str | None:
     return out if _style_gate(text, out) else None
 
 
+_PREWASH_OPENER_RE = re.compile(
+    r"^(?:综上所述|值得注意的是|不仅如此|与此同时|由此可见|毋庸置疑|显而易见|总的来说)[，,]\s*"
+)
+
+
+def _prewash_ai_slop(text: str) -> str:
+    """Zero-cost deterministic cleanup of empty AI transition openers before LLM rewrite."""
+    s = (text or "").strip()
+    washed = _PREWASH_OPENER_RE.sub("", s, count=1)
+    if washed and len(washed) >= 30 and washed != s:
+        return washed[0].upper() + washed[1:] if washed[0].isascii() else washed
+    return s
+
+
 def _rewrite_chunk(
     chunk: str,
     keep_alive: str,
@@ -1417,11 +1431,14 @@ def _rewrite_chunk(
     best_text = ""
     best_score: float | None = None
     best_eff: float | None = None
-    for attempt in range(max(1, int(profile["attempts"]))):
+    washed_chunk = _prewash_ai_slop(chunk)
+    orig_penalty = _slop_penalty(chunk)
+    total_attempts = max(1, int(profile["attempts"]))
+    for attempt in range(total_attempts):
         temperature = profile["temp_base"] + profile["temp_step"] * attempt
         try:
             candidate = _direct_rewrite_ollama(
-                chunk,
+                washed_chunk,
                 temperature,
                 keep_alive=keep_alive,
                 strength=profile["strength"],
@@ -1439,6 +1456,9 @@ def _rewrite_chunk(
             polished = _style_surgery(candidate)
             if polished and _passes_chunk_check(chunk, polished, profile):
                 candidate = polished
+        cand_penalty = _slop_penalty(candidate)
+        if cand_penalty > orig_penalty + 0.6 and (best_text or attempt + 1 < total_attempts):
+            continue  # Skip expensive 27-engine scoring if candidate added AI clichés
         try:
             if in_context is not None:
                 score = _document_score(in_context(candidate))
@@ -1448,7 +1468,7 @@ def _rewrite_chunk(
             continue
         if base_score is not None and score >= base_score:
             continue  # makes the document worse in context
-        eff = score + _slop_penalty(candidate)
+        eff = score + cand_penalty
         if best_eff is None or eff < best_eff:
             best_eff = eff
             best_score = score
@@ -1558,34 +1578,37 @@ def _polish_text(
 
     parts = re.split(r"(\n+)", text)
 
-    # Pre-scan paragraphs to collect low-AI (<25) Few-Shot anchors & initial scores
+    # Pre-scan paragraphs (2-way parallel) to collect low-AI (<25) Few-Shot anchors & initial scores
     para_meta: dict[int, tuple[float, float]] = {}
     anchors: list[str] = []
-    scan_total = sum(1 for part in parts if part.strip() and len(part.strip()) >= 50)
+    scan_targets = [
+        (idx, part.strip())
+        for idx, part in enumerate(parts)
+        if part and not part.startswith("\n") and len(part.strip()) >= 50
+    ]
+    scan_total = len(scan_targets)
     scanned = 0
-    for idx, part in enumerate(parts):
-        if _polish_cancel.is_set():
-            cancelled = True
-            break
-        if not part or part.startswith("\n"):
-            continue
-        stripped = part.strip()
-        if len(stripped) < 50:
-            continue
-        _report_polish("Scanning paragraphs", 18 + int(17 * scanned / max(1, scan_total)), scanned, scan_total)
-        try:
-            rep = _score_via_worker(stripped)
-            sc = float(rep.get("overall_score", 0.0))
-            ra = _zh_raw_avg(rep)
-            para_meta[idx] = (sc, ra)
-            if sc < 25.0 and len(anchors) < 2:
-                anchors.append(stripped)
-        except Exception:
-            scanned += 1
-            _report_polish("Scanning paragraphs", 18 + int(17 * scanned / max(1, scan_total)), scanned, scan_total)
-            continue
-        scanned += 1
-        _report_polish("Scanning paragraphs", 18 + int(17 * scanned / max(1, scan_total)), scanned, scan_total)
+    if scan_targets:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futs = {pool.submit(_score_via_worker, s): (idx, s) for idx, s in scan_targets}
+            for fut in as_completed(futs):
+                if _polish_cancel.is_set():
+                    cancelled = True
+                    break
+                idx, stripped = futs[fut]
+                try:
+                    rep = fut.result()
+                    sc = float(rep.get("overall_score", 0.0))
+                    ra = _zh_raw_avg(rep)
+                    para_meta[idx] = (sc, ra)
+                    if sc < 25.0 and len(anchors) < 2:
+                        anchors.append(stripped)
+                except Exception:
+                    pass
+                scanned += 1
+                _report_polish("Scanning paragraphs", 18 + int(17 * scanned / max(1, scan_total)), scanned, scan_total)
 
     _log_polish(
         f"phase scan scanned={scanned}/{scan_total} anchors={len(anchors)} "
@@ -1686,12 +1709,15 @@ def _polish_text(
             if not _passes_semantic(body, candidate_body):
                 break
             new_part = f"{leading}{label}{candidate_body}{trailing}"
-            trial = doc_parts[:idx] + [new_part] + doc_parts[idx + 1 :]
-            try:
-                trial_score = _document_score("".join(trial))
-            except Exception as exc:
-                _log_polish(f"in-context score failed ({exc}); candidate dropped")
-                break
+            if len(chunks) == 1 and current_score != doc_score:
+                trial_score = current_score  # Already scored full-doc in _rewrite_chunk
+            else:
+                trial = doc_parts[:idx] + [new_part] + doc_parts[idx + 1 :]
+                try:
+                    trial_score = _document_score("".join(trial))
+                except Exception as exc:
+                    _log_polish(f"in-context score failed ({exc}); candidate dropped")
+                    break
             _log_polish(
                 f"para {idx} round {_round + 1}: doc {doc_score:.1f} -> {trial_score:.1f} "
                 f"(para alone before {init_score:.1f})"
