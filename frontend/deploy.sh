@@ -25,7 +25,7 @@ say() { echo "[deploy] $*"; }
 [ -f "$BASE/web/templates/base.html" ] || { echo "not the SlopTotal server: $BASE" >&2; exit 1; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "image $IMAGE not found" >&2; exit 1; }
 
-# 1. static JS
+# 1. static JS & live templates (so Docker-rendered "/" matches exported shells)
 for f in i18n.js compute.js polish.js download.js plagiarism.js; do
   src="$REPO_DIR/frontend/static/js/$f"
   dst="$BASE/web/static/js/$f"
@@ -34,6 +34,11 @@ for f in i18n.js compute.js polish.js download.js plagiarism.js; do
     cp "$dst" "$dst.bak_$STAMP"
     say "backup: $dst.bak_$STAMP"
   fi
+  cp "$src" "$dst"
+done
+for src in "$REPO_DIR"/frontend/templates/*.html; do
+  [ -f "$src" ] || continue
+  dst="$BASE/web/templates/$(basename "$src")"
   cp "$src" "$dst"
 done
 
