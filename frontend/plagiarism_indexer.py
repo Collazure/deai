@@ -78,6 +78,10 @@ def _mark_file(conn, path_key: str, mtime: float, docs: int, fps: int, status: s
         (path_key, mtime, docs, fps, status, time.time()),
     )
     conn.commit()
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except Exception:
+        pass
 
 
 def index_csl(conn, max_docs: int = 0) -> None:
@@ -252,10 +256,10 @@ def main() -> int:
     try:
         if args.only in ("all", "csl"):
             index_csl(conn)
-        if args.only in ("all", "arxiv"):
-            index_arxiv_papers(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
         if args.only in ("all", "patent"):
             index_patents(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
+        if args.only in ("all", "arxiv"):
+            index_arxiv_papers(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
     finally:
         conn.close()
     print("[indexer] All requested corpora finished.", flush=True)

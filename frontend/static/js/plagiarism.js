@@ -99,9 +99,14 @@
                 nextColor++;
             }
             var mark = document.createElement("mark");
-            mark.style.cssText = "background:" + docColor[sp.doc_id] + ";color:inherit;border-radius:3px;padding:1px 2px;cursor:pointer";
+            var isPara = sp.match_type === "paraphrase";
+            var bg = isPara ? "rgba(217, 119, 6, 0.24)" : "rgba(220, 38, 38, 0.22)";
+            mark.style.cssText = "background:" + bg + ";color:inherit;border-radius:3px;padding:1px 2px;cursor:pointer";
             mark.textContent = rawText.slice(sp.start, sp.end);
-            mark.title = "[" + sourceLabel(sp.source) + "] " + sp.title;
+            var kindTag = isPara
+                ? (isZh() ? "轻度改写/相似 " + Math.round((sp.similarity || 0.5) * 100) + "%" : "Paraphrase " + Math.round((sp.similarity || 0.5) * 100) + "%")
+                : (isZh() ? "完全重复" : "Exact match");
+            mark.title = "[" + kindTag + " · " + sourceLabel(sp.source) + "] " + sp.title;
             mark.addEventListener("click", function () {
                 var target = document.getElementById("plag-src-" + sp.doc_id);
                 if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });

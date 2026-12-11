@@ -24,11 +24,11 @@ DEFAULT_DB_PATH = Path(
     os.getenv("PLAGIARISM_DB_PATH", "/home/collazure/storage/plagiarism_index/plagiarism.db")
 )
 
-CJK_K = 13
-CJK_W = 10
-WORD_K = 7
+CJK_K = 8
+CJK_W = 8
+WORD_K = 5
 WORD_W = 6
-MAX_DF_STOP = 250  # Ignore boilerplate fingerprints appearing in >250 docs
+MAX_DF_STOP = 400  # Ignore boilerplate fingerprints appearing in >400 docs
 MAX_DOC_CHARS_INDEX = 45000  # Cap per-doc stored/indexed text for balanced HDD/RAM
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
@@ -182,6 +182,7 @@ def _find_matching_spans(
             merged.append([qa, qb, ca, cb, b.size])
 
     spans: list[dict] = []
+    exact_covered = bytearray(len(q_raw))
     for qa, qb, ca, cb, exact_sz in merged:
         if exact_sz < min_match_chars:
             continue
@@ -189,15 +190,62 @@ def _find_matching_spans(
         raw_end = q_map[qb - 1] + 1
         c_start = c_map[ca]
         c_end = c_map[cb - 1] + 1
+        for k in range(raw_start, raw_end):
+            exact_covered[k] = 1
         spans.append(
             {
                 "start": raw_start,
                 "end": raw_end,
                 "norm_len": exact_sz,
+                "match_type": "exact",
+                "similarity": 1.0,
                 "query_excerpt": q_raw[raw_start:raw_end],
                 "source_excerpt": cand_raw[max(0, c_start - 20) : min(len(cand_raw), c_end + 20)],
             }
         )
+
+    # Secondary sentence-level fuzzy paraphrase alignment (4-gram Dice >= 0.42)
+    cand_sents = [s.strip() for s in re.split(r"[。！？!?\n]+", cand_raw) if len(s.strip()) >= 16]
+    if cand_sents:
+        cand_grams = []
+        for cs in cand_sents[:400]:
+            cn, _ = normalize_with_map(cs)
+            if len(cn) >= 16:
+                g = {cn[i : i + 4] for i in range(len(cn) - 3)}
+                cand_grams.append((cs, g))
+        if cand_grams:
+            for m in re.finditer(r"[^。！？!?\n]{16,}", q_raw):
+                qs, qe = m.start(), m.end()
+                if sum(exact_covered[qs:qe]) > (qe - qs) * 0.5:
+                    continue
+                qn, _ = normalize_with_map(m.group(0))
+                if len(qn) < 16:
+                    continue
+                qg = {qn[i : i + 4] for i in range(len(qn) - 3)}
+                if not qg:
+                    continue
+                best_dice = 0.0
+                best_cs = ""
+                for cs, cg in cand_grams:
+                    inter = len(qg & cg)
+                    if inter < 5:
+                        continue
+                    dice = (2.0 * inter) / (len(qg) + len(cg))
+                    if dice > best_dice:
+                        best_dice = dice
+                        best_cs = cs
+                if best_dice >= 0.42:
+                    spans.append(
+                        {
+                            "start": qs,
+                            "end": qe,
+                            "norm_len": len(qn),
+                            "match_type": "paraphrase",
+                            "similarity": round(best_dice, 2),
+                            "query_excerpt": q_raw[qs:qe],
+                            "source_excerpt": best_cs[:220],
+                        }
+                    )
     return spans
 
 
@@ -360,6 +408,8 @@ def check_plagiarism(
                     "source": cand["source"],
                     "title": cand["title"],
                     "url": cand["url"],
+                    "match_type": sp.get("match_type", "exact"),
+                    "similarity": sp.get("similarity", 1.0),
                     "query_excerpt": sp["query_excerpt"],
                     "source_excerpt": sp["source_excerpt"],
                 }
