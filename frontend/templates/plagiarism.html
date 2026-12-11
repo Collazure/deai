@@ -41,6 +41,7 @@
                     <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="arxiv" checked><span data-i18n="plag_page.src_arxiv">arXiv Papers</span></label>
                     <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="patent" checked><span data-i18n="plag_page.src_patent">MNBVC Patents</span></label>
                     <label class="st-check-row"><input type="checkbox" id="plag-online-chk" checked><span data-i18n="plag_page.src_online">Live Academic &amp; Encyclopedia (OpenAlex + Baike)</span></label>
+                    <label class="st-check-row"><input type="checkbox" id="plag-cross-chk" checked><span data-i18n="plag_page.cross_lingual">Cross-lingual Check (ZH↔EN)</span></label>
                     <label for="plag-min-chars" style="color:var(--text-muted)" data-i18n="plag_page.sensitivity">Sensitivity:</label>
                     <select id="plag-min-chars" class="st-select" style="padding:4px 24px 4px 10px">
                         <option value="10" data-i18n="plag_page.sens_strict">Strict (10 chars)</option>
@@ -54,4 +55,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/plagiarism.js?v=20261211e"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/plagiarism.js?v=20261211f"></script>{% endblock %}

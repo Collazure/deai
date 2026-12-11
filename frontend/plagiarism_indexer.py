@@ -13,6 +13,7 @@ Commits every 400 docs so the plagiarism server can query live while indexing co
 from __future__ import annotations
 
 import argparse
+import csv
 import glob
 import gzip
 import json
@@ -22,6 +23,8 @@ import time
 import zipfile
 import zlib
 from pathlib import Path
+
+csv.field_size_limit(10 * 1024 * 1024)
 
 from plagiarism_engine import DEFAULT_DB_PATH, MAX_DOC_CHARS_INDEX, extract_fingerprints, open_db
 
@@ -321,6 +324,92 @@ def index_cs_openalex(conn, max_files: int = 0) -> None:
             print(f"[indexer] CS OpenAlex done {p.name}: docs={total_docs} fps={total_fps}", flush=True)
 
 
+def index_ml_arxiv_csv(conn) -> None:
+    p = STORAGE_ROOT / "arxiv" / "ML-Arxiv-Papers.csv"
+    if not p.is_file():
+        return
+    mtime = p.stat().st_mtime
+    if _already_indexed(conn, str(p), mtime):
+        return
+    print(f"[indexer] indexing ML-Arxiv-Papers.csv: {p}", flush=True)
+    batch = []
+    total_docs = 0
+    total_fps = 0
+    with p.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+        reader = csv.DictReader(fh)
+        for i, row in enumerate(reader):
+            title = str(row.get("title") or "").strip()
+            abst = str(row.get("abstract") or "").strip()
+            text = (title + "\n" + abst).strip() if title else abst
+            if len(text) < 40:
+                continue
+            fps = extract_fingerprints(text)
+            if not fps:
+                continue
+            ext_id = f"mlarxiv:{i}"
+            batch.append(("arxiv", ext_id, title or ext_id, "", text, fps))
+            if len(batch) >= BATCH_SIZE:
+                d, f = _insert_batch(conn, batch)
+                total_docs += d
+                total_fps += f
+                batch.clear()
+    if batch:
+        d, f = _insert_batch(conn, batch)
+        total_docs += d
+        total_fps += f
+    _mark_file(conn, str(p), mtime, total_docs, total_fps, "done")
+    print(f"[indexer] ML-Arxiv-Papers.csv done: docs={total_docs} fps={total_fps}", flush=True)
+
+
+def index_acl_anthology(conn) -> None:
+    p = STORAGE_ROOT / "arxiv" / "acl_anthology" / "data.jsonl"
+    if not p.is_file():
+        return
+    mtime = p.stat().st_mtime
+    if _already_indexed(conn, str(p), mtime):
+        return
+    print(f"[indexer] indexing ACL Anthology: {p}", flush=True)
+    batch = []
+    total_docs = 0
+    total_fps = 0
+    with p.open("r", encoding="utf-8", errors="replace") as fh:
+        for i, line in enumerate(fh):
+            try:
+                obj = json.loads(line)
+            except Exception:
+                continue
+            title = str(obj.get("title") or obj.get("paper_title") or "").strip()
+            body = str(obj.get("text") or obj.get("abstract") or obj.get("full_text") or "").strip()
+            text = (title + "\n" + body).strip() if title else body
+            if len(text) < 80:
+                continue
+            fps = extract_fingerprints(text)
+            if not fps:
+                continue
+            ext_id = str(obj.get("id") or obj.get("acl_id") or f"acl:{i}")
+            url = str(obj.get("url") or "")
+            batch.append(("arxiv", ext_id, title or ext_id, url, text, fps))
+            if len(batch) >= BATCH_SIZE:
+                d, f = _insert_batch(conn, batch)
+                total_docs += d
+                total_fps += f
+                batch.clear()
+    if batch:
+        d, f = _insert_batch(conn, batch)
+        total_docs += d
+        total_fps += f
+    _mark_file(conn, str(p), mtime, total_docs, total_fps, "done")
+    print(f"[indexer] ACL Anthology done: docs={total_docs} fps={total_fps}", flush=True)
+
+
+def index_medical(conn, max_files: int = 0) -> None:
+    _index_mnbvc_dir(conn, str(STORAGE_ROOT / "zh_papers" / "mnbvc_medical" / "*.jsonl.gz"), "csl", max_files=max_files)
+
+
+def index_co_ann(conn, max_files: int = 0) -> None:
+    _index_mnbvc_dir(conn, str(STORAGE_ROOT / "zh_papers" / "mnbvc_co_ann" / "*.jsonl.gz"), "gov", max_files=max_files)
+
+
 def index_wiki(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
     _index_mnbvc_dir(
         conn,
@@ -343,14 +432,18 @@ def main() -> int:
     try:
         if args.only in ("all", "csl"):
             index_csl(conn)
+            index_medical(conn, max_files=args.max_files)
             index_cs_openalex(conn, max_files=args.max_files)
         if args.only in ("all", "gov"):
             index_gov(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
+            index_co_ann(conn, max_files=args.max_files)
         if args.only in ("all", "wiki"):
             index_wiki(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
         if args.only in ("all", "patent"):
             index_patents(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
         if args.only in ("all", "arxiv"):
+            index_ml_arxiv_csv(conn)
+            index_acl_anthology(conn)
             index_arxiv_papers(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
     finally:
         conn.close()

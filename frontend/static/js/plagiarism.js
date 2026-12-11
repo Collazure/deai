@@ -83,6 +83,7 @@
             selectedSources.push(el.value);
         });
         var onlineChk = document.getElementById("plag-online-chk");
+        var crossChk = document.getElementById("plag-cross-chk");
         runBtn.disabled = true;
         runBtn.textContent = zh ? "查重中…" : "Checking…";
         fetch("/api/plagiarism/check", {
@@ -93,7 +94,8 @@
                 reference_text: refText,
                 sources: selectedSources,
                 min_match_chars: Number((minCharsSel && minCharsSel.value) || 13),
-                enable_online: onlineChk ? !!onlineChk.checked : true
+                enable_online: onlineChk ? !!onlineChk.checked : true,
+                cross_lingual: crossChk ? !!crossChk.checked : true
             })
         })
             .then(function (r) {

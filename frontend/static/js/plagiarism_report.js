@@ -47,15 +47,20 @@
             var mark = document.createElement("mark");
             var isPara = sp.match_type === "paraphrase";
             var isHeavy = sp.match_type === "heavy_similar";
-            var bg = isPara ? "rgba(217, 119, 6, 0.24)" : "rgba(220, 38, 38, 0.24)";
+            var isCross = sp.match_type === "cross_lingual";
+            var bg = isCross
+                ? "rgba(99, 102, 241, 0.24)"
+                : (isPara ? "rgba(217, 119, 6, 0.24)" : "rgba(220, 38, 38, 0.24)");
             mark.style.cssText = "background:" + bg + ";color:inherit;border-radius:3px;padding:1px 2px;cursor:pointer";
             mark.textContent = rawText.slice(sp.start, sp.end);
             var pctStr = Math.round((sp.similarity || 1.0) * 100) + "%";
-            var kindTag = isPara
-                ? (isZh() ? "轻度相似 " + pctStr : "Moderate " + pctStr)
-                : (isHeavy
-                    ? (isZh() ? "重度相似 " + pctStr : "Heavy " + pctStr)
-                    : (isZh() ? "完全重复" : "Exact match"));
+            var kindTag = isCross
+                ? (isZh() ? "跨语言相似 " + pctStr : "Cross-lingual " + pctStr)
+                : (isPara
+                    ? (isZh() ? "轻度相似 " + pctStr : "Moderate " + pctStr)
+                    : (isHeavy
+                        ? (isZh() ? "重度相似 " + pctStr : "Heavy " + pctStr)
+                        : (isZh() ? "完全重复" : "Exact match")));
             mark.title = "[" + kindTag + " · " + sourceLabel(sp.source) + "] " + sp.title;
             mark.addEventListener("click", function () {
                 var target = document.getElementById("plag-src-" + sp.doc_id);

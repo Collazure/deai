@@ -158,6 +158,51 @@ def extract_fingerprints(text: str) -> set[int]:
 
 _ONLINE_CACHE: dict[str, tuple[float, list[dict]]] = {}
 _ONLINE_CACHE_TTL = 1800.0  # 30 min in-memory cache (capped at 200 entries)
+_TRANS_CACHE: dict[str, tuple[float, str]] = {}
+
+
+def _translate_text(text: str, sl: str, tl: str, timeout: float = 4.5) -> str:
+    s = str(text or "").strip()[:450]
+    if not s:
+        return ""
+    ck = f"{sl}>{tl}:{s}"
+    now = time.monotonic()
+    hit = _TRANS_CACHE.get(ck)
+    if hit and (now - hit[0]) < _ONLINE_CACHE_TTL:
+        return hit[1]
+
+    out = ""
+    # 1. Google Translate public gtx endpoint
+    try:
+        url = (
+            f"https://translate.googleapis.com/translate_a/single?client=gtx&sl={sl}&tl={tl}&dt=t&q="
+            + urllib.parse.quote(s)
+        )
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        if isinstance(data, list) and data and isinstance(data[0], list):
+            out = "".join(str(seg[0]) for seg in data[0] if isinstance(seg, list) and seg and seg[0]).strip()
+    except Exception:
+        pass
+
+    # 2. Fallback: MyMemory API
+    if not out:
+        try:
+            pair = urllib.parse.quote(f"{sl}|{tl}")
+            url = f"https://api.mymory.translated.net/get?q={urllib.parse.quote(s)}&langpair={pair}"
+            req = urllib.request.Request(url, headers={"User-Agent": "SlopTotal-Plagiarism/1.0"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+            out = str((data.get("responseData") or {}).get("translatedText") or "").strip()
+        except Exception:
+            pass
+
+    if len(_TRANS_CACHE) > 300:
+        _TRANS_CACHE.clear()
+    if out:
+        _TRANS_CACHE[ck] = (now, out)
+    return out
 
 
 _CJK_SYNONYM_MAP = str.maketrans({
@@ -538,6 +583,200 @@ def get_stats(db_path: Path = DEFAULT_DB_PATH) -> dict:
         conn.close()
 
 
+def _cross_lingual_candidates(
+    raw: str,
+    is_zh_query: bool,
+    db_path: Path,
+    enable_online: bool = True,
+    max_sents: int = 6,
+) -> tuple[list[tuple[int, int, str, str]], list[dict]]:
+    """Translate key sentences (ZH<->EN) and retrieve cross-lingual candidates from SQLite + OpenAlex/Crossref."""
+    raw_sents = []
+    for m in re.finditer(r"[^。！？!?\n]{18,}", raw):
+        s = m.group(0).strip()
+        if len(s) >= 18:
+            raw_sents.append((m.start(), m.end(), s))
+    if not raw_sents:
+        return [], []
+    if len(raw_sents) > max_sents:
+        step = len(raw_sents) / max_sents
+        picked = [raw_sents[int(i * step)] for i in range(max_sents)]
+    else:
+        picked = raw_sents
+
+    sl, tl = ("zh-CN", "en") if is_zh_query else ("en", "zh-CN")
+    translated_pairs: list[tuple[int, int, str, str]] = []
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        futs = {ex.submit(_translate_text, s, sl, tl, 4.5): (qs, qe, s) for qs, qe, s in picked}
+        for fut in as_completed(futs, timeout=7.0):
+            qs, qe, orig_s = futs[fut]
+            try:
+                tr = fut.result(timeout=0.5)
+            except Exception:
+                tr = ""
+            if tr and len(tr) >= 12:
+                translated_pairs.append((qs, qe, orig_s, tr))
+
+    if not translated_pairs:
+        return [], []
+
+    combined_tr = "\n".join(tr for _, _, _, tr in translated_pairs)
+    cands: list[dict] = []
+
+    # 1. Local SQLite fingerprint lookup on translated text
+    db_path = Path(db_path)
+    if db_path.is_file():
+        q_fps = list(extract_fingerprints(combined_tr))
+        if q_fps:
+            conn = open_db(db_path, read_only=True)
+            try:
+                cur = conn.cursor()
+                doc_hits: Counter[int] = Counter()
+                for i in range(0, len(q_fps), 400):
+                    chunk = q_fps[i : i + 400]
+                    placeholders = ",".join("?" for _ in chunk)
+                    rows = cur.execute(
+                        f"SELECT fp, doc_id FROM fps WHERE fp IN ({placeholders})",
+                        chunk,
+                    ).fetchall()
+                    by_fp: dict[int, list[int]] = {}
+                    for fp_val, did in rows:
+                        by_fp.setdefault(fp_val, []).append(did)
+                    for dids in by_fp.values():
+                        if len(dids) <= MAX_DF_STOP:
+                            for did in dids:
+                                doc_hits[did] += 1
+                top_ids = [did for did, _ in doc_hits.most_common(12)]
+                if top_ids:
+                    placeholders = ",".join("?" for _ in top_ids)
+                    for row in cur.execute(
+                        f"SELECT doc_id, source, ext_id, title, url, text_z FROM docs WHERE doc_id IN ({placeholders})",
+                        top_ids,
+                    ).fetchall():
+                        did, src, ext_id, title, url, text_z = row
+                        try:
+                            txt = zlib.decompress(text_z).decode("utf-8", errors="replace")
+                        except Exception:
+                            continue
+                        cands.append({
+                            "doc_id": did,
+                            "source": src,
+                            "ext_id": ext_id,
+                            "title": title,
+                            "url": url,
+                            "text": txt,
+                        })
+            finally:
+                conn.close()
+
+    # 2. Online OpenAlex / Crossref lookup on translated English sentences
+    if enable_online and tl == "en":
+        next_id = -500
+        seen = set()
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            futs = [ex.submit(_query_openalex, tr[:80], 4.5) for _, _, _, tr in translated_pairs[:3]]
+            futs.extend(ex.submit(_query_crossref, tr[:80], 4.5) for _, _, _, tr in translated_pairs[:2])
+            try:
+                for fut in as_completed(futs, timeout=6.0):
+                    try:
+                        items = fut.result(timeout=0.5)
+                    except Exception:
+                        continue
+                    for it in items:
+                        k = it["source"] + ":" + it["ext_id"]
+                        if k in seen:
+                            continue
+                        seen.add(k)
+                        cands.append({
+                            "doc_id": next_id,
+                            "source": it["source"],
+                            "ext_id": it["ext_id"],
+                            "title": it["title"],
+                            "url": it["url"],
+                            "text": it["text"],
+                        })
+                        next_id -= 1
+            except Exception:
+                pass
+
+    return translated_pairs, cands
+
+
+def _align_cross_lingual(
+    translated_pairs: list[tuple[int, int, str, str]],
+    cands: list[dict],
+    tl: str,
+) -> list[dict]:
+    """Compare translated sentences against cross-lingual candidate texts and map hits back to original offsets."""
+    if not translated_pairs or not cands:
+        return []
+    hits: list[dict] = []
+    for qs, qe, orig_s, tr_s in translated_pairs:
+        if tl == "en":
+            q_words = [w for w in _WORD_RE.findall(tr_s.lower()) if len(w) >= 3]
+            if len(q_words) < 4:
+                continue
+            q_wset = set(q_words)
+            q_bi = {(q_words[i], q_words[i + 1]) for i in range(len(q_words) - 1)}
+            best = (0.0, None, "")
+            for cand in cands:
+                for cs in re.split(r"[.!?\n]+", cand["text"]):
+                    cs = cs.strip()
+                    if len(cs) < 25:
+                        continue
+                    cw = [w for w in _WORD_RE.findall(cs.lower()) if len(w) >= 3]
+                    if len(cw) < 4:
+                        continue
+                    c_wset = set(cw)
+                    w_cov = len(q_wset & c_wset) / len(q_wset)
+                    if w_cov < 0.35:
+                        continue
+                    c_bi = {(cw[i], cw[i + 1]) for i in range(len(cw) - 1)}
+                    bi_cov = (len(q_bi & c_bi) / len(q_bi)) if q_bi else 0.0
+                    score = 0.65 * w_cov + 0.35 * bi_cov
+                    if score > best[0]:
+                        best = (score, cand, cs[:220])
+            if best[0] >= 0.40 and best[1] is not None:
+                hits.append({
+                    "start": qs,
+                    "end": qe,
+                    "cand": best[1],
+                    "similarity": round(min(1.0, best[0]), 2),
+                    "query_excerpt": orig_s,
+                    "source_excerpt": f"[译: {tr_s[:90]}] {best[2]}",
+                })
+        else:
+            qn, _ = normalize_with_map(tr_s)
+            fn = _fuzzy_norm_zh(qn)
+            if len(fn) < 8:
+                continue
+            qg2 = {fn[i : i + 2] for i in range(len(fn) - 1)}
+            best = (0.0, None, "")
+            for cand in cands:
+                for cs in re.split(r"[。！？；!?\n]+", cand["text"]):
+                    cs = cs.strip()
+                    if len(cs) < 12:
+                        continue
+                    cn, _ = normalize_with_map(cs)
+                    cfn = _fuzzy_norm_zh(cn)
+                    if len(cfn) < 8:
+                        continue
+                    cg2 = {cfn[i : i + 2] for i in range(len(cfn) - 1)}
+                    cov = len(qg2 & cg2) / len(qg2)
+                    if cov > best[0]:
+                        best = (cov, cand, cs[:220])
+            if best[0] >= 0.42 and best[1] is not None:
+                hits.append({
+                    "start": qs,
+                    "end": qe,
+                    "cand": best[1],
+                    "similarity": round(min(1.0, best[0]), 2),
+                    "query_excerpt": orig_s,
+                    "source_excerpt": f"[译: {tr_s[:90]}] {best[2]}",
+                })
+    return hits
+
+
 def check_plagiarism(
     text: str,
     db_path: Path = DEFAULT_DB_PATH,
@@ -546,6 +785,7 @@ def check_plagiarism(
     min_match_chars: int = 13,
     top_k: int = 18,
     enable_online: bool = True,
+    cross_lingual: bool = True,
 ) -> dict:
     t0 = time.monotonic()
     raw = str(text or "")
@@ -702,6 +942,54 @@ def check_plagiarism(
         )
 
     matched_sources.sort(key=lambda x: x["matched_chars"], reverse=True)
+
+    # Stage 2b: Optional ZH <-> EN cross-lingual plagiarism alignment
+    if cross_lingual and total_norm_chars >= 25:
+        try:
+            is_zh_q = cjk_count >= total_norm_chars * 0.25
+            tr_pairs, cl_cands = _cross_lingual_candidates(
+                raw, is_zh_q, db_path, enable_online=enable_online
+            )
+            cl_hits = _align_cross_lingual(tr_pairs, cl_cands, "en" if is_zh_q else "zh-CN")
+            cl_by_doc: dict[int, list[dict]] = {}
+            for h in cl_hits:
+                cand = h["cand"]
+                did = cand["doc_id"]
+                w = float(h["similarity"])
+                for idx in range(h["start"], h["end"]):
+                    if w > covered_weight[idx]:
+                        covered_weight[idx] = w
+                all_spans.append({
+                    "start": h["start"],
+                    "end": h["end"],
+                    "doc_id": did,
+                    "source": cand["source"],
+                    "title": cand["title"],
+                    "url": cand["url"],
+                    "match_type": "cross_lingual",
+                    "similarity": h["similarity"],
+                    "query_excerpt": h["query_excerpt"],
+                    "source_excerpt": h["source_excerpt"],
+                })
+                cl_by_doc.setdefault(did, []).append(h)
+            for did, dhits in cl_by_doc.items():
+                cand = dhits[0]["cand"]
+                src_chars = sum(round((h["end"] - h["start"]) * h["similarity"]) for h in dhits)
+                matched_sources.append({
+                    "doc_id": did,
+                    "source": cand["source"],
+                    "ext_id": cand["ext_id"],
+                    "title": "[跨语言] " + cand["title"],
+                    "url": cand["url"],
+                    "matched_chars": src_chars,
+                    "coverage_pct": round(min(100.0, (src_chars / total_norm_chars) * 100.0), 2),
+                    "span_count": len(dhits),
+                    "sample_excerpt": dhits[0]["source_excerpt"][:240],
+                })
+            matched_sources.sort(key=lambda x: x["matched_chars"], reverse=True)
+        except Exception:
+            pass
+
     matched_chars = round(sum(covered_weight[i] for i in q_map))
     overall_rate = round(min(100.0, (matched_chars / total_norm_chars) * 100.0), 2)
 

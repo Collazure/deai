@@ -75,6 +75,7 @@ class PlagiarismHandler(BaseHTTPRequestHandler):
                 sources = None
             min_match = max(8, min(30, int(req.get("min_match_chars") or 13)))
             enable_online = bool(req.get("enable_online", True))
+            cross_lingual = bool(req.get("cross_lingual", True))
             result = check_plagiarism(
                 text=text,
                 db_path=DB_PATH,
@@ -82,6 +83,7 @@ class PlagiarismHandler(BaseHTTPRequestHandler):
                 sources=sources,
                 min_match_chars=min_match,
                 enable_online=enable_online,
+                cross_lingual=cross_lingual,
             )
             result["corpus_stats"]["indexing_active"] = _is_indexer_running()
             self._send_json(200, result)
