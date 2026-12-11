@@ -74,12 +74,14 @@ class PlagiarismHandler(BaseHTTPRequestHandler):
             if not isinstance(sources, list):
                 sources = None
             min_match = max(8, min(30, int(req.get("min_match_chars") or 13)))
+            enable_online = bool(req.get("enable_online", True))
             result = check_plagiarism(
                 text=text,
                 db_path=DB_PATH,
                 reference_text=ref_text,
                 sources=sources,
                 min_match_chars=min_match,
+                enable_online=enable_online,
             )
             result["corpus_stats"]["indexing_active"] = _is_indexer_running()
             self._send_json(200, result)

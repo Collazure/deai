@@ -11,13 +11,17 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import json
 import os
 import re
 import sqlite3
 import struct
 import time
+import urllib.parse
+import urllib.request
 import zlib
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 DEFAULT_DB_PATH = Path(
@@ -152,6 +156,172 @@ def extract_fingerprints(text: str) -> set[int]:
     return fps
 
 
+_ONLINE_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_ONLINE_CACHE_TTL = 1800.0  # 30 min in-memory cache (capped at 200 entries)
+
+
+def _reconstruct_openalex_abstract(inv: dict | None) -> str:
+    if not isinstance(inv, dict) or not inv:
+        return ""
+    pos: list[tuple[int, str]] = []
+    for word, idxs in inv.items():
+        if isinstance(idxs, list):
+            for i in idxs:
+                pos.append((int(i), str(word)))
+    pos.sort()
+    return " ".join(w for _, w in pos)
+
+
+def _query_openalex(query: str, timeout: float = 5.5) -> list[dict]:
+    ck = "oa:" + query
+    now = time.monotonic()
+    hit = _ONLINE_CACHE.get(ck)
+    if hit and (now - hit[0]) < _ONLINE_CACHE_TTL:
+        return hit[1]
+    url = (
+        "https://api.openalex.org/works?search="
+        + urllib.parse.quote(query)
+        + "&per-page=8&select=id,title,doi,abstract_inverted_index"
+    )
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "SlopTotal-Plagiarism/1.0 (mailto:admin@mon1tr.com)"},
+    )
+    out: list[dict] = []
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        for w in data.get("results") or []:
+            title = str(w.get("title") or "").strip()
+            abst = _reconstruct_openalex_abstract(w.get("abstract_inverted_index"))
+            full = (title + "\n" + abst).strip() if abst else title
+            if len(full) < 25:
+                continue
+            doi = str(w.get("doi") or w.get("id") or "")
+            out.append(
+                {
+                    "source": "openalex",
+                    "ext_id": str(w.get("id") or doi or title[:40]),
+                    "title": title or "OpenAlex Paper",
+                    "url": doi,
+                    "text": full,
+                }
+            )
+    except Exception:
+        pass
+    if len(_ONLINE_CACHE) > 200:
+        _ONLINE_CACHE.clear()
+    _ONLINE_CACHE[ck] = (now, out)
+    return out
+
+
+def _query_baike(term: str, timeout: float = 4.0) -> list[dict]:
+    ck = "bk:" + term
+    now = time.monotonic()
+    hit = _ONLINE_CACHE.get(ck)
+    if hit and (now - hit[0]) < _ONLINE_CACHE_TTL:
+        return hit[1]
+    url = (
+        "https://baike.baidu.com/api/openapi/BaikeLemmaCardApi?scope=103&format=json&appid=379020&bk_key="
+        + urllib.parse.quote(term)
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": "SlopTotal-Plagiarism/1.0"})
+    out: list[dict] = []
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        title = str(data.get("title") or "").strip()
+        abst = str(data.get("abstract") or "").strip()
+        if title and len(abst) >= 25:
+            out.append(
+                {
+                    "source": "baike",
+                    "ext_id": f"baike:{title}",
+                    "title": f"{title}（百度百科）",
+                    "url": str(data.get("url") or f"https://baike.baidu.com/item/{urllib.parse.quote(title)}"),
+                    "text": title + "\n" + abst,
+                }
+            )
+    except Exception:
+        pass
+    if len(_ONLINE_CACHE) > 200:
+        _ONLINE_CACHE.clear()
+    _ONLINE_CACHE[ck] = (now, out)
+    return out
+
+
+def _extract_online_queries(raw_text: str, max_oa: int = 6, max_bk: int = 5) -> tuple[list[str], list[str]]:
+    """Extract high-signal clause queries for OpenAlex and technical terms for Baidu Baike."""
+    sents = [s.strip() for s in re.split(r"[。！？!?\n]+", raw_text) if len(s.strip()) >= 16]
+    # Pick evenly spaced sentences across the document (max_oa)
+    if len(sents) > max_oa:
+        step = len(sents) / max_oa
+        picked = [sents[int(i * step)] for i in range(max_oa)]
+    else:
+        picked = sents
+
+    oa_queries: list[str] = []
+    for s in picked:
+        # Keep CJK + Latin tokens, trim to concise search query (~45 chars)
+        clean = re.sub(r"[，,；;：:（）()《》“”\"'、·—\-]+", " ", s)
+        clean = re.sub(r"\s+", " ", clean).strip()
+        if len(clean) > 48:
+            clean = clean[:48]
+        if clean and clean not in oa_queries:
+            oa_queries.append(clean)
+
+    # Extract candidate Chinese terms (book titles + frequent 3-6 char CJK nouns/phrases) for Baike
+    bk_terms: list[str] = []
+    for m in re.findall(r"《([^《》]{3,20})》", raw_text):
+        if m not in bk_terms:
+            bk_terms.append(m)
+    # Also grab domain-specific 3-5 char phrases from clauses
+    stop_bk = {"可以", "通过", "主要", "目前", "同时", "以及", "这些", "对于", "具有", "基本", "进行", "产生"}
+    for m in re.findall(r"[\u4e00-\u9fff]{4}", raw_text):
+        if any(st in m for st in stop_bk):
+            continue
+        if m not in bk_terms:
+            bk_terms.append(m)
+        if len(bk_terms) >= max_bk:
+            break
+    return oa_queries[:max_oa], bk_terms[:max_bk]
+
+
+def _fetch_online_candidates(raw_text: str, timeout: float = 7.5) -> list[dict]:
+    oa_qs, bk_ts = _extract_online_queries(raw_text)
+    if not oa_qs and not bk_ts:
+        return []
+    seen_keys: set[str] = set()
+    results: list[dict] = []
+    next_id = -100
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        futs = [ex.submit(_query_openalex, q, 5.5) for q in oa_qs]
+        futs.extend(ex.submit(_query_baike, t, 4.0) for t in bk_ts)
+        for fut in as_completed(futs, timeout=timeout):
+            try:
+                items = fut.result(timeout=0.5)
+            except Exception:
+                continue
+            for it in items:
+                key = it["source"] + ":" + it["ext_id"]
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                results.append(
+                    {
+                        "doc_id": next_id,
+                        "source": it["source"],
+                        "ext_id": it["ext_id"],
+                        "title": it["title"],
+                        "url": it["url"],
+                        "text": it["text"],
+                        "fp_hits": 1,
+                    }
+                )
+                next_id -= 1
+    return results
+
+
 def _find_matching_spans(
     q_raw: str,
     q_norm: str,
@@ -204,44 +374,48 @@ def _find_matching_spans(
             }
         )
 
-    # Secondary sentence-level fuzzy paraphrase alignment (4-gram Dice >= 0.42)
-    cand_sents = [s.strip() for s in re.split(r"[。！？!?\n]+", cand_raw) if len(s.strip()) >= 16]
-    if cand_sents:
+    # Secondary PaperPass-style clause-level fuzzy alignment (3-gram Dice + containment >= 0.36)
+    cand_clauses = [s.strip() for s in re.split(r"[。！？；!?\n]+", cand_raw) if len(s.strip()) >= 12]
+    if cand_clauses:
         cand_grams = []
-        for cs in cand_sents[:400]:
+        for cs in cand_clauses[:400]:
             cn, _ = normalize_with_map(cs)
-            if len(cn) >= 16:
-                g = {cn[i : i + 4] for i in range(len(cn) - 3)}
-                cand_grams.append((cs, g))
+            if len(cn) >= 12:
+                g3 = {cn[i : i + 3] for i in range(len(cn) - 2)}
+                cand_grams.append((cs, g3))
         if cand_grams:
-            for m in re.finditer(r"[^。！？!?\n]{16,}", q_raw):
+            # Split query into sentences/semicolon clauses (and sub-clauses >= 14 chars)
+            for m in re.finditer(r"[^。！？；，,!?\n]{14,}", q_raw):
                 qs, qe = m.start(), m.end()
                 if sum(exact_covered[qs:qe]) > (qe - qs) * 0.5:
                     continue
                 qn, _ = normalize_with_map(m.group(0))
-                if len(qn) < 16:
+                if len(qn) < 12:
                     continue
-                qg = {qn[i : i + 4] for i in range(len(qn) - 3)}
-                if not qg:
+                qg3 = {qn[i : i + 3] for i in range(len(qn) - 2)}
+                if not qg3:
                     continue
-                best_dice = 0.0
+                best_score = 0.0
                 best_cs = ""
-                for cs, cg in cand_grams:
-                    inter = len(qg & cg)
-                    if inter < 5:
+                for cs, cg3 in cand_grams:
+                    inter = len(qg3 & cg3)
+                    if inter < 4:
                         continue
-                    dice = (2.0 * inter) / (len(qg) + len(cg))
-                    if dice > best_dice:
-                        best_dice = dice
+                    dice = (2.0 * inter) / (len(qg3) + len(cg3))
+                    contain = inter / len(qg3)
+                    score = max(dice, contain * 0.85)
+                    if score > best_score:
+                        best_score = score
                         best_cs = cs
-                if best_dice >= 0.42:
+                if best_score >= 0.36:
+                    mtype = "heavy_similar" if best_score >= 0.68 else "paraphrase"
                     spans.append(
                         {
                             "start": qs,
                             "end": qe,
                             "norm_len": len(qn),
-                            "match_type": "paraphrase",
-                            "similarity": round(best_dice, 2),
+                            "match_type": mtype,
+                            "similarity": round(min(1.0, best_score), 2),
                             "query_excerpt": q_raw[qs:qe],
                             "source_excerpt": best_cs[:220],
                         }
@@ -287,6 +461,7 @@ def check_plagiarism(
     sources: list[str] | None = None,
     min_match_chars: int = 13,
     top_k: int = 18,
+    enable_online: bool = True,
 ) -> dict:
     t0 = time.monotonic()
     raw = str(text or "")
@@ -386,20 +561,31 @@ def check_plagiarism(
             finally:
                 conn.close()
 
-    # Stage 2: Exact span alignment & non-overlapping union coverage
+    # Stage 1b: Optional live online academic + encyclopedia recall (OpenAlex + Baidu Baike)
+    if enable_online:
+        try:
+            online_cands = _fetch_online_candidates(raw, timeout=7.5)
+            candidates.extend(online_cands)
+        except Exception:
+            pass
+
+    # Stage 2: Exact span + PaperPass-style clause-level weighted alignment
     all_spans: list[dict] = []
     matched_sources: list[dict] = []
-    covered_mask = bytearray(len(raw))
+    covered_weight = [0.0] * len(raw)
 
     for cand in candidates:
         spans = _find_matching_spans(raw, q_norm, q_map, cand["text"], min_match_chars=eff_min_chars)
         if not spans:
             continue
-        src_mask = bytearray(len(raw))
+        src_weight = [0.0] * len(raw)
         for sp in spans:
+            w = 1.0 if sp.get("match_type") in ("exact", "heavy_similar") else float(sp.get("similarity", 0.5))
             for idx in range(sp["start"], sp["end"]):
-                src_mask[idx] = 1
-                covered_mask[idx] = 1
+                if w > src_weight[idx]:
+                    src_weight[idx] = w
+                if w > covered_weight[idx]:
+                    covered_weight[idx] = w
             all_spans.append(
                 {
                     "start": sp["start"],
@@ -414,7 +600,9 @@ def check_plagiarism(
                     "source_excerpt": sp["source_excerpt"],
                 }
             )
-        src_chars = sum(1 for i in q_map if src_mask[i])
+        src_chars = round(sum(src_weight[i] for i in q_map))
+        if src_chars <= 0:
+            continue
         matched_sources.append(
             {
                 "doc_id": cand["doc_id"],
@@ -430,8 +618,8 @@ def check_plagiarism(
         )
 
     matched_sources.sort(key=lambda x: x["matched_chars"], reverse=True)
-    matched_chars = sum(1 for i in q_map if covered_mask[i])
-    overall_rate = round((matched_chars / total_norm_chars) * 100.0, 2)
+    matched_chars = round(sum(covered_weight[i] for i in q_map))
+    overall_rate = round(min(100.0, (matched_chars / total_norm_chars) * 100.0), 2)
 
     # Deduplicate/merge overlapping display spans (keep highest-priority source for each region)
     all_spans.sort(key=lambda s: (s["start"], -(s["end"] - s["start"])))

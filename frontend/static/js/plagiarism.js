@@ -35,6 +35,8 @@
         if (src === "csl") return zh ? "CSL 中文论文" : "CSL Paper";
         if (src === "arxiv") return "arXiv";
         if (src === "patent") return zh ? "MNBVC 专利" : "MNBVC Patent";
+        if (src === "openalex") return zh ? "OpenAlex 学术库" : "OpenAlex Scholarly";
+        if (src === "baike") return zh ? "百度百科" : "Baidu Baike";
         if (src === "reference") return zh ? "自定义对照文本" : "Custom Reference";
         return src || "";
     }
@@ -100,12 +102,16 @@
             }
             var mark = document.createElement("mark");
             var isPara = sp.match_type === "paraphrase";
-            var bg = isPara ? "rgba(217, 119, 6, 0.24)" : "rgba(220, 38, 38, 0.22)";
+            var isHeavy = sp.match_type === "heavy_similar";
+            var bg = isPara ? "rgba(217, 119, 6, 0.24)" : "rgba(220, 38, 38, 0.24)";
             mark.style.cssText = "background:" + bg + ";color:inherit;border-radius:3px;padding:1px 2px;cursor:pointer";
             mark.textContent = rawText.slice(sp.start, sp.end);
+            var pctStr = Math.round((sp.similarity || 1.0) * 100) + "%";
             var kindTag = isPara
-                ? (isZh() ? "轻度改写/相似 " + Math.round((sp.similarity || 0.5) * 100) + "%" : "Paraphrase " + Math.round((sp.similarity || 0.5) * 100) + "%")
-                : (isZh() ? "完全重复" : "Exact match");
+                ? (isZh() ? "轻度相似 " + pctStr : "Moderate " + pctStr)
+                : (isHeavy
+                    ? (isZh() ? "重度相似 " + pctStr : "Heavy " + pctStr)
+                    : (isZh() ? "完全重复" : "Exact match"));
             mark.title = "[" + kindTag + " · " + sourceLabel(sp.source) + "] " + sp.title;
             mark.addEventListener("click", function () {
                 var target = document.getElementById("plag-src-" + sp.doc_id);
@@ -199,6 +205,7 @@
         document.querySelectorAll(".plag-src-chk:checked").forEach(function (el) {
             selectedSources.push(el.value);
         });
+        var onlineChk = document.getElementById("plag-online-chk");
         runBtn.disabled = true;
         runBtn.textContent = zh ? "查重中…" : "Checking…";
         fetch("/api/plagiarism/check", {
@@ -208,7 +215,8 @@
                 text: raw,
                 reference_text: (refEl && refEl.value) ? refEl.value : "",
                 sources: selectedSources,
-                min_match_chars: Number((minCharsSel && minCharsSel.value) || 13)
+                min_match_chars: Number((minCharsSel && minCharsSel.value) || 13),
+                enable_online: onlineChk ? !!onlineChk.checked : true
             })
         })
             .then(function (r) {
