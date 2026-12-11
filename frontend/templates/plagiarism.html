@@ -21,58 +21,37 @@
             <div id="plag-notice-text"></div>
         </div>
 
-        <div class="polish-studio__grid">
-            <div class="polish-pane">
-                <div class="polish-pane__head">
-                    <h2 data-i18n="plag_page.input_head">Manuscript Text</h2>
-                    <span id="plag-char-count" style="font-size:12.5px;color:var(--text-muted)">0</span>
-                </div>
-                <textarea id="plag-input" class="polish-textarea" placeholder="Paste your paper, abstract, or paragraph here to check similarity…" data-i18n-placeholder="plag_page.placeholder"></textarea>
-
-                <details style="margin-top:10px;font-size:13px">
-                    <summary style="cursor:pointer;color:var(--text-muted)" data-i18n="plag_page.ref_toggle">+ Optional: Compare against custom reference text</summary>
-                    <textarea id="plag-ref-input" class="polish-textarea" style="min-height:110px;margin-top:8px" placeholder="Paste a reference paper or source text here for direct comparison…" data-i18n-placeholder="plag_page.ref_placeholder"></textarea>
-                </details>
-
-                <div class="st-inline-row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px">
-                    <div class="st-inline-row" style="flex-wrap:wrap;gap:12px;font-size:13px">
-                        <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="csl" checked><span data-i18n="plag_page.src_csl">CSL Chinese Papers</span></label>
-                        <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="gov" checked><span data-i18n="plag_page.src_gov">Gov Reports</span></label>
-                        <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="wiki" checked><span data-i18n="plag_page.src_wiki">Chinese Wiki</span></label>
-                        <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="arxiv" checked><span data-i18n="plag_page.src_arxiv">arXiv Papers</span></label>
-                        <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="patent" checked><span data-i18n="plag_page.src_patent">MNBVC Patents</span></label>
-                        <label class="st-check-row"><input type="checkbox" id="plag-online-chk" checked><span data-i18n="plag_page.src_online">Live Academic &amp; Encyclopedia (OpenAlex + Baike)</span></label>
-                        <label for="plag-min-chars" style="color:var(--text-muted)" data-i18n="plag_page.sensitivity">Sensitivity:</label>
-                        <select id="plag-min-chars" class="st-select" style="padding:4px 24px 4px 10px">
-                            <option value="10" data-i18n="plag_page.sens_strict">Strict (10 chars)</option>
-                            <option value="13" selected data-i18n="plag_page.sens_std">Standard (13 chars · CNKI)</option>
-                            <option value="20" data-i18n="plag_page.sens_relaxed">Relaxed (20 chars)</option>
-                        </select>
-                    </div>
-                    <button type="button" id="plag-run-btn" class="st-btn st-btn--primary" data-i18n="plag_page.start">Check Plagiarism</button>
-                </div>
+        <div class="polish-pane">
+            <div class="polish-pane__head">
+                <h2 data-i18n="plag_page.input_head">Manuscript Text</h2>
+                <span id="plag-char-count" style="font-size:12.5px;color:var(--text-muted)">0</span>
             </div>
+            <textarea id="plag-input" class="polish-textarea" style="min-height:320px" placeholder="Paste your paper, abstract, or paragraph here to check similarity…" data-i18n-placeholder="plag_page.placeholder"></textarea>
 
-            <div class="polish-pane">
-                <div class="polish-pane__head">
-                    <h2 data-i18n="plag_page.result_head">Similarity Report</h2>
-                    <span class="polish-score-pill" id="plag-rate-pill" hidden></span>
+            <details style="margin-top:10px;font-size:13px">
+                <summary style="cursor:pointer;color:var(--text-muted)" data-i18n="plag_page.ref_toggle">+ Optional: Compare against custom reference text</summary>
+                <textarea id="plag-ref-input" class="polish-textarea" style="min-height:110px;margin-top:8px" placeholder="Paste a reference paper or source text here for direct comparison…" data-i18n-placeholder="plag_page.ref_placeholder"></textarea>
+            </details>
+
+            <div class="st-inline-row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px">
+                <div class="st-inline-row" style="flex-wrap:wrap;gap:12px;font-size:13px">
+                    <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="csl" checked><span data-i18n="plag_page.src_csl">CSL Chinese Papers</span></label>
+                    <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="gov" checked><span data-i18n="plag_page.src_gov">Gov Reports</span></label>
+                    <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="wiki" checked><span data-i18n="plag_page.src_wiki">Chinese Wiki</span></label>
+                    <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="arxiv" checked><span data-i18n="plag_page.src_arxiv">arXiv Papers</span></label>
+                    <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="patent" checked><span data-i18n="plag_page.src_patent">MNBVC Patents</span></label>
+                    <label class="st-check-row"><input type="checkbox" id="plag-online-chk" checked><span data-i18n="plag_page.src_online">Live Academic &amp; Encyclopedia (OpenAlex + Baike)</span></label>
+                    <label for="plag-min-chars" style="color:var(--text-muted)" data-i18n="plag_page.sensitivity">Sensitivity:</label>
+                    <select id="plag-min-chars" class="st-select" style="padding:4px 24px 4px 10px">
+                        <option value="10" data-i18n="plag_page.sens_strict">Strict (10 chars)</option>
+                        <option value="13" selected data-i18n="plag_page.sens_std">Standard (13 chars · CNKI)</option>
+                        <option value="20" data-i18n="plag_page.sens_relaxed">Relaxed (20 chars)</option>
+                    </select>
                 </div>
-                <div id="plag-annotated" class="polish-textarea" style="overflow-y:auto;white-space:pre-wrap;line-height:1.75;font-size:14px;background:var(--surface, #fff)" aria-live="polite">
-                    <span style="color:var(--text-muted)" data-i18n="plag_page.empty_hint">Matched spans will be highlighted here after checking…</span>
-                </div>
-                <div class="st-inline-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px">
-                    <span id="plag-meta-summary" style="font-size:12.5px;color:var(--text-muted)"></span>
-                    <button type="button" id="plag-send-polish-btn" class="st-btn st-btn--secondary" disabled data-i18n="plag_page.send_polish">Send to Polish Studio →</button>
-                </div>
+                <button type="button" id="plag-run-btn" class="st-btn st-btn--primary" data-i18n="plag_page.start">Check Plagiarism</button>
             </div>
-        </div>
-
-        <div id="plag-sources-card" class="st-card" hidden style="margin-top:16px;padding:16px 18px">
-            <h3 style="margin:0 0 10px" data-i18n="plag_page.sources_head">Matched Sources</h3>
-            <div id="plag-sources-list" style="display:flex;flex-direction:column;gap:10px"></div>
         </div>
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/plagiarism.js?v=20261211d"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/plagiarism.js?v=20261211e"></script>{% endblock %}

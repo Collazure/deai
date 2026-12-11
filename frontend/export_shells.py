@@ -82,4 +82,13 @@ plagiarism_html = env.get_template("plagiarism.html").render(
     band_info=BAND_INFO,
 )
 (out_dir / "plagiarism.html").write_text(plagiarism_html, encoding="utf-8")
-print("Exported shells:", len(index_html), len(report_html), len(polish_html), len(guide_html), len(download_html), len(plagiarism_html))
+
+plagiarism_report_html = env.get_template("plagiarism_report.html").render(
+    request=SimpleNamespace(url=SimpleNamespace(path="/plagiarism/report")),
+    engines=engines,
+    engine_count=len(engines),
+    bands=BANDS,
+    band_info=BAND_INFO,
+)
+(out_dir / "plagiarism_report.html").write_text(plagiarism_report_html, encoding="utf-8")
+print("Exported shells:", len(index_html), len(report_html), len(polish_html), len(guide_html), len(download_html), len(plagiarism_html), len(plagiarism_report_html))

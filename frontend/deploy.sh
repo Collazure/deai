@@ -26,7 +26,7 @@ say() { echo "[deploy] $*"; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "image $IMAGE not found" >&2; exit 1; }
 
 # 1. static JS & live templates (so Docker-rendered "/" matches exported shells)
-for f in i18n.js compute.js polish.js download.js plagiarism.js; do
+for f in i18n.js compute.js polish.js download.js plagiarism.js plagiarism_report.js; do
   src="$REPO_DIR/frontend/static/js/$f"
   dst="$BASE/web/static/js/$f"
   [ -f "$src" ] || continue
@@ -62,7 +62,7 @@ systemctl is-active --quiet sloptotal-wake.service && say "wake proxy: active"
 
 # 4. verify (skip "/" on purpose: requesting the detector page wakes the container)
 say "verifying endpoints"
-for p in /polish /plagiarism /guide /download; do
+for p in /polish /plagiarism /plagiarism/report /guide /download; do
   code=$(curl -s -o /dev/null -w '%{http_code}' "$HOST$p")
   say "  $p -> $code"
 done
