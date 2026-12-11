@@ -25,7 +25,6 @@ STATUS_FILE = STORAGE_ROOT / "sync_status.json"
 SOURCES = [
     ("CShorten/ML-ArXiv-Papers", "", STORAGE_ROOT / "arxiv", r"^ML-Arxiv-Papers\.csv$", 1),
     ("yilmazzey/aclAnthology-9k-filtered", "", STORAGE_ROOT / "arxiv" / "acl_anthology", r"^data\.jsonl$", 1),
-    ("yuyijiong/Chinese_Paper_Abstract", "", STORAGE_ROOT / "zh_papers" / "zh_abstracts", r"\.json$", 10),
     ("common-pile/peS2o_filtered", "", STORAGE_ROOT / "arxiv" / "pes2o", r"^peS2o-\d+\.json\.gz$", 4),
     ("common-pile/pubmed_filtered", "", STORAGE_ROOT / "arxiv" / "pubmed", r"^licensed_pubmed-\d+\.json\.gz$", 1),
     ("beta3/3M_Academic_Papers_Titles_and_Abstracts", "", STORAGE_ROOT / "arxiv" / "papers_3m", r"^cleaned_papers\.csv$", 1),
