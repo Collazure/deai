@@ -79,6 +79,15 @@ bash install.sh --engine-models --service</code></pre>
                 <h2>4. Connect</h2>
                 <p>Open <code>http://127.0.0.1:8090/launcher/status</code> to check the launcher is online, then on this site open <em>Compute → Local GPU</em> and keep <code>http://127.0.0.1:8090</code>. If your GPU has 8 GB or less, set <em>Text Detection Backend</em> to <em>Server CPU Only</em>: only the rewrite model is loaded into VRAM. Details: <a href="/guide#local-gpu">deployment guide →</a></p>
             </article>
+            <article class="st-panel docs-article" id="agent-skill">
+                <h2>5. Agent Skill (CLI / Headless Automation)</h2>
+                <p>Let AI coding agents operate your Local GPU backend directly from the terminal (<code>status</code>, <code>update</code>, <code>analyze</code>, <code>polish</code>) without opening a browser.</p>
+                <div class="st-inline-row" style="gap:10px;flex-wrap:wrap;margin:10px 0">
+                    <a class="st-btn st-btn--primary" href="/static/skills/sloptotal-backend-skill.zip" download="sloptotal-backend-skill.zip">Download Skill Bundle (.zip)</a>
+                    <a class="st-btn st-btn--secondary" href="/static/skills/SKILL.md" download="SKILL.md">Download SKILL.md</a>
+                </div>
+                <p class="docs-note">Already bundled inside every backend package at <code>skills/sloptotal-backend/SKILL.md</code> + <code>st_cli.py</code>.</p>
+            </article>
         </div>
         <div class="docs-lang" data-doc-lang="zh" hidden>
             <article class="st-panel docs-article" id="routes-zh">
@@ -139,6 +148,15 @@ bash install.sh --engine-models --service</code></pre>
             <article class="st-panel docs-article">
                 <h2>4. 连接本站</h2>
                 <p>访问 <code>http://127.0.0.1:8090/launcher/status</code> 确认在线，然后在本站 <em>算力配置 → 本地 GPU</em> 保持 <code>http://127.0.0.1:8090</code>。显存 ≤ 8 GB 时建议把<em>文本检测算力</em>设为<em>仅使用服务器 CPU</em>，显存里只装改写模型。详见 <a href="/guide#local-gpu-zh">部署指引 →</a></p>
+            </article>
+            <article class="st-panel docs-article" id="agent-skill-zh">
+                <h2>5. Agent 操作 Skill（命令行 / 无浏览器自动调用）</h2>
+                <p>供 AI Agent 在终端直接通过命令行或 HTTP API 调用本地后端执行状态检查、增量更新、文本检测与论文降 AI 改写，无需打开网页。</p>
+                <div class="st-inline-row" style="gap:10px;flex-wrap:wrap;margin:10px 0">
+                    <a class="st-btn st-btn--primary" href="/static/skills/sloptotal-backend-skill.zip" download="sloptotal-backend-skill.zip">下载 Skill 完整包 (.zip)</a>
+                    <a class="st-btn st-btn--secondary" href="/static/skills/SKILL.md" download="SKILL.md">单独下载 SKILL.md</a>
+                </div>
+                <p class="docs-note">所有后端安装包内也已内置于 <code>skills/sloptotal-backend/SKILL.md</code> 与 <code>st_cli.py</code>。</p>
             </article>
         </div>
     </div>
