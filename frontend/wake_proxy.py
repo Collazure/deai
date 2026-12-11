@@ -57,7 +57,7 @@ UPSTREAM_HOST = os.getenv("WAKE_UPSTREAM_HOST", "127.0.0.1")
 UPSTREAM_PORT = int(os.getenv("WAKE_UPSTREAM_PORT", "8000"))
 CONTAINER_NAME = os.getenv("WAKE_CONTAINER_NAME", "sloptotal")
 IDLE_TIMEOUT = int(os.getenv("IDLE_TIMEOUT_SECONDS", "900"))  # 15 minutes
-PRELOAD_TARGET = int(os.getenv("WAKE_PRELOAD_TARGET", "27"))
+PRELOAD_TARGET = int(os.getenv("WAKE_PRELOAD_TARGET", "15"))
 WAKE_WAIT_TIMEOUT = int(os.getenv("WAKE_WAIT_TIMEOUT", "180"))
 REMOTE_GPU_URL = os.getenv("REMOTE_GPU_URL", "").strip().rstrip("/")
 
@@ -528,7 +528,7 @@ def get_wake_status() -> dict:
     if ready:
         msg = f"All {total} detection engines ready. Redirecting..."
     else:
-        msg = f"Loading AI detection models ({min(done_count, PRELOAD_TARGET)}/{PRELOAD_TARGET})..."
+        msg = f"Loading core AI detection models ({min(done_count, PRELOAD_TARGET)}/{PRELOAD_TARGET} preloaded, {total} total)..."
 
     return {
         "state": "ready" if ready else "loading_models",
