@@ -250,10 +250,29 @@ def _query_baike(term: str, timeout: float = 4.0) -> list[dict]:
     return out
 
 
-def _extract_online_queries(raw_text: str, max_oa: int = 6, max_bk: int = 5) -> tuple[list[str], list[str]]:
-    """Extract high-signal clause queries for OpenAlex and technical terms for Baidu Baike."""
-    sents = [s.strip() for s in re.split(r"[。！？!?\n]+", raw_text) if len(s.strip()) >= 16]
-    # Pick evenly spaced sentences across the document (max_oa)
+_ZH_FUNC_SPLIT_RE = re.compile(
+    r"(?:的|了|在|是|和|与|及|等|将|把|被|对|从|至|到|为|中|上|下|内|外|于|以|而|且|或|并|但|再|则|如|其|该|"
+    r"通过|进行|产生|主要|进入|可以|使其|目前|已经|这些|对于|基本|比如|通常|显著|难以|同时|可能|依据|不同|"
+    r"以及|采用|利用|使用|角度|方面|过程|作用|影响|问题|情况|方式|时间|左右|包括|属于|称为|是指|一种|两类|一是|二是|"
+    r"[^\u4e00-\u9fff]+)"
+)
+
+
+def _extract_zh_terms(text: str) -> list[str]:
+    terms: list[str] = []
+    for m in re.findall(r"《([^《》]{3,24})》", text):
+        if m not in terms:
+            terms.append(m)
+    for chunk in _ZH_FUNC_SPLIT_RE.split(text):
+        c = chunk.strip()
+        if 2 <= len(c) <= 10 and c not in terms:
+            terms.append(c)
+    return terms
+
+
+def _extract_online_queries(raw_text: str, max_oa: int = 8, max_bk: int = 8) -> tuple[list[str], list[str]]:
+    """Extract clean domain keyword queries for OpenAlex and technical terms for Baidu Baike."""
+    sents = [s.strip() for s in re.split(r"[。！？!?\n]+", raw_text) if len(s.strip()) >= 14]
     if len(sents) > max_oa:
         step = len(sents) / max_oa
         picked = [sents[int(i * step)] for i in range(max_oa)]
@@ -262,28 +281,22 @@ def _extract_online_queries(raw_text: str, max_oa: int = 6, max_bk: int = 5) -> 
 
     oa_queries: list[str] = []
     for s in picked:
-        # Keep CJK + Latin tokens, trim to concise search query (~45 chars)
-        clean = re.sub(r"[，,；;：:（）()《》“”\"'、·—\-]+", " ", s)
-        clean = re.sub(r"\s+", " ", clean).strip()
-        if len(clean) > 48:
-            clean = clean[:48]
-        if clean and clean not in oa_queries:
-            oa_queries.append(clean)
+        cjk_terms = _extract_zh_terms(s)
+        if len(cjk_terms) >= 2:
+            # Prefer longer, more specific domain terms + top repeated anchors
+            picked_terms = sorted(cjk_terms, key=lambda x: -len(x))[:5]
+            q = " ".join(picked_terms)
+        else:
+            words = re.findall(r"[A-Za-z][A-Za-z0-9\-]{2,}", s)
+            q = " ".join(words[:7])
+        if q and q not in oa_queries:
+            oa_queries.append(q)
 
-    # Extract candidate Chinese terms (book titles + frequent 3-6 char CJK nouns/phrases) for Baike
-    bk_terms: list[str] = []
-    for m in re.findall(r"《([^《》]{3,20})》", raw_text):
-        if m not in bk_terms:
-            bk_terms.append(m)
-    # Also grab domain-specific 3-5 char phrases from clauses
-    stop_bk = {"可以", "通过", "主要", "目前", "同时", "以及", "这些", "对于", "具有", "基本", "进行", "产生"}
-    for m in re.findall(r"[\u4e00-\u9fff]{4}", raw_text):
-        if any(st in m for st in stop_bk):
-            continue
-        if m not in bk_terms:
-            bk_terms.append(m)
-        if len(bk_terms) >= max_bk:
-            break
+    # Pick high-specificity domain terms (3-8 chars) for Baidu Baike
+    all_terms = _extract_zh_terms(raw_text)
+    bk_terms = [t for t in all_terms if 3 <= len(t) <= 8]
+    if len(bk_terms) < max_bk:
+        bk_terms.extend(t for t in all_terms if len(t) == 2 and t not in bk_terms)
     return oa_queries[:max_oa], bk_terms[:max_bk]
 
 
@@ -294,7 +307,7 @@ def _fetch_online_candidates(raw_text: str, timeout: float = 7.5) -> list[dict]:
     seen_keys: set[str] = set()
     results: list[dict] = []
     next_id = -100
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    with ThreadPoolExecutor(max_workers=8) as ex:
         futs = [ex.submit(_query_openalex, q, 5.5) for q in oa_qs]
         futs.extend(ex.submit(_query_baike, t, 4.0) for t in bk_ts)
         for fut in as_completed(futs, timeout=timeout):
@@ -336,8 +349,6 @@ def _find_matching_spans(
 
     sm = difflib.SequenceMatcher(None, q_norm, c_norm, autojunk=False)
     blocks = [b for b in sm.get_matching_blocks() if b.size >= min_match_chars]
-    if not blocks:
-        return []
 
     # Merge nearby matching blocks separated by <= 4 normalized chars (handles minor edits)
     merged: list[list[int]] = []
@@ -374,41 +385,38 @@ def _find_matching_spans(
             }
         )
 
-    # Secondary PaperPass-style clause-level fuzzy alignment (3-gram Dice + containment >= 0.36)
-    cand_clauses = [s.strip() for s in re.split(r"[。！？；!?\n]+", cand_raw) if len(s.strip()) >= 12]
+    # Secondary PaperPass-style clause-level fuzzy alignment (bigram containment on comma/sentence clauses)
+    cand_clauses = [s.strip() for s in re.split(r"[。！？；，,!?\n]+", cand_raw) if len(s.strip()) >= 10]
     if cand_clauses:
         cand_grams = []
-        for cs in cand_clauses[:400]:
+        for cs in cand_clauses[:500]:
             cn, _ = normalize_with_map(cs)
-            if len(cn) >= 12:
-                g3 = {cn[i : i + 3] for i in range(len(cn) - 2)}
-                cand_grams.append((cs, g3))
+            if len(cn) >= 10:
+                g2 = {cn[i : i + 2] for i in range(len(cn) - 1)}
+                cand_grams.append((cs, g2))
         if cand_grams:
-            # Split query into sentences/semicolon clauses (and sub-clauses >= 14 chars)
-            for m in re.finditer(r"[^。！？；，,!?\n]{14,}", q_raw):
+            for m in re.finditer(r"[^。！？；，,!?\n]{10,}", q_raw):
                 qs, qe = m.start(), m.end()
                 if sum(exact_covered[qs:qe]) > (qe - qs) * 0.5:
                     continue
                 qn, _ = normalize_with_map(m.group(0))
-                if len(qn) < 12:
+                if len(qn) < 10:
                     continue
-                qg3 = {qn[i : i + 3] for i in range(len(qn) - 2)}
-                if not qg3:
+                qg2 = {qn[i : i + 2] for i in range(len(qn) - 1)}
+                if not qg2:
                     continue
                 best_score = 0.0
                 best_cs = ""
-                for cs, cg3 in cand_grams:
-                    inter = len(qg3 & cg3)
-                    if inter < 4:
+                for cs, cg2 in cand_grams:
+                    i2 = len(qg2 & cg2)
+                    if i2 < 4:
                         continue
-                    dice = (2.0 * inter) / (len(qg3) + len(cg3))
-                    contain = inter / len(qg3)
-                    score = max(dice, contain * 0.85)
+                    score = i2 / len(qg2)
                     if score > best_score:
                         best_score = score
                         best_cs = cs
                 if best_score >= 0.36:
-                    mtype = "heavy_similar" if best_score >= 0.68 else "paraphrase"
+                    mtype = "heavy_similar" if best_score >= 0.70 else "paraphrase"
                     spans.append(
                         {
                             "start": qs,
