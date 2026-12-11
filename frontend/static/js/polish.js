@@ -410,7 +410,7 @@
         }
 
         // Local GPU backend single-sentence polish
-        var resp = await fetch(pol.base + "/api/polish", {
+        var resp = await fetch(pol.url + "/api/polish", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -633,8 +633,10 @@
             }
             if (!targetIdxs.length) {
                 renderSlopPanel("result");
-                renderScalpelPanel(false);
-                setProgress(100, zh ? "学术体检未发现明显 AI 套话句，无需额外手术刀精修。" : "No AI cliché sentences detected.");
+                if (!fromAuto) {
+                    renderScalpelPanel(false);
+                    setProgress(100, zh ? "未发现明显 AI 套话句，无需额外精修。" : "No AI cliché sentences detected.");
+                }
                 return;
             }
             var anchors = parseAnchors();
@@ -734,15 +736,6 @@
             detEl.textContent = det === "local"
                 ? (lang === "zh" ? "本机显卡 (27 引擎)" : "Local GPU (27 engines)")
                 : (lang === "zh" ? "服务器 CPU (快速核心引擎)" : "Server CPU (Fast active engines)");
-        }
-        if (scalpelAutoBtn) {
-            scalpelAutoBtn.textContent = zh ? "一键精修" : "One-Click Refine";
-        }
-        if (autoScalpelWrap) {
-            autoScalpelWrap.hidden = (pol.type !== "local");
-        }
-        if (scalpelAutoBtn) {
-            scalpelAutoBtn.hidden = (pol.type !== "local");
         }
         if (crossModelWrap && window.ST_COMPUTE && window.ST_COMPUTE.getAuth) {
             var auth = window.ST_COMPUTE.getAuth();
@@ -1820,9 +1813,8 @@
                     copyBtn.disabled = false;
                     fullReportBtn.disabled = false;
                     if (slopRecheckBtn) slopRecheckBtn.disabled = false;
-                    if (scalpelAutoBtn) scalpelAutoBtn.disabled = false;
                     renderSlopPanel("result");
-                    if (autoScalpelChk && autoScalpelChk.checked && !activePolishCancelled) {
+                    if (localValid.ok && !activePolishCancelled) {
                         await runOneClickScalpelRefine(true);
                     }
                     return;
@@ -1999,9 +1991,6 @@
                 setProgress(100, "Polish completed.");
             }
             renderSlopPanel("result");
-            if (autoScalpelChk && autoScalpelChk.checked && !activePolishCancelled) {
-                await runOneClickScalpelRefine(true);
-            }
         } catch (err) {
             hideProgress();
             if (activePolishCancelled) {
@@ -2220,11 +2209,6 @@
     })();
     if (slopScanBtn) slopScanBtn.addEventListener("click", function () { renderSlopPanel("source"); });
     if (slopRecheckBtn) slopRecheckBtn.addEventListener("click", function () { renderSlopPanel("result"); });
-    if (scalpelBtn) scalpelBtn.addEventListener("click", function () {
-        scalpelState.target = (outputEl.value || "").trim() ? "result" : "source";
-        renderScalpelPanel(true);
-    });
-    if (scalpelAutoBtn) scalpelAutoBtn.addEventListener("click", function () { runOneClickScalpelRefine(false); });
     if (anchorsExtractBtn) {
         anchorsExtractBtn.addEventListener("click", function () {
             var terms = autoExtractAnchors(inputEl.value);

@@ -81,7 +81,6 @@
                     </div>
                     <div class="st-inline-row" style="gap:8px;flex-wrap:wrap">
                         <button type="button" id="polish-slop-scan-btn" class="st-btn st-btn--secondary" data-i18n="polish_page.slop_scan">Quality &amp; AI Check</button>
-                        <button type="button" id="polish-scalpel-btn" class="st-btn st-btn--secondary" data-i18n="polish_page.scalpel_btn">Sentence Scalpel</button>
                         <button type="button" id="polish-run-btn" class="st-btn st-btn--primary" data-i18n="polish_page.start">Start Polish</button>
                         <button type="button" id="polish-stop-btn" class="st-btn st-btn--primary" disabled>Stop</button>
                     </div>
@@ -103,10 +102,6 @@
                         <input type="checkbox" id="polish-restructure">
                         <span data-i18n="polish_page.restructure">Break Rigid Structure (API)</span>
                     </label>
-                    <label class="st-check-row" id="polish-auto-scalpel-wrap" title="Local GPU mode: after the initial polish finishes, refines remaining sentences that still carry AI fingerprints">
-                        <input type="checkbox" id="polish-auto-scalpel">
-                        <span data-i18n="polish_page.auto_scalpel">Auto-refine after polish (Local GPU)</span>
-                    </label>
                     <label class="st-check-row" id="polish-cross-model-wrap" hidden title="Switches to a second saved LLM API from a different model family in Round 2 to break single-model fingerprints">
                         <input type="checkbox" id="polish-cross-model">
                         <span data-i18n="polish_page.cross_model">Cross-Model Assist (R2)</span>
@@ -121,7 +116,6 @@
                 </div>
                 <textarea id="polish-output" class="polish-textarea" readonly placeholder="Polished text will appear here…" data-i18n-placeholder="polish_page.out_placeholder"></textarea>
                 <div class="st-inline-row" style="justify-content:flex-end;flex-wrap:wrap;gap:8px">
-                    <button type="button" id="polish-scalpel-auto-btn" class="st-btn st-btn--primary" disabled data-i18n="polish_page.scalpel_auto">One-Click Refine</button>
                     <button type="button" id="polish-slop-recheck-btn" class="st-btn st-btn--ghost" disabled data-i18n="polish_page.slop_recheck">Check Result Fingerprints</button>
                     <button type="button" id="polish-copy-btn" class="st-btn st-btn--secondary" disabled data-i18n="polish.copy">Copy polished text</button>
                     <button type="button" id="polish-recheck-page-btn" class="st-btn st-btn--ghost" disabled data-i18n="polish_page.open_full_report">Open full 27-engine report →</button>
@@ -130,9 +124,8 @@
         </div>
 
         <div id="polish-slop-panel" class="st-card" hidden style="margin-top:16px;padding:14px 16px;font-size:13px;line-height:1.6"></div>
-        <div id="polish-scalpel-panel" class="st-card" hidden style="margin-top:16px;padding:14px 16px;font-size:13px;line-height:1.6"></div>
         <div id="polish-para-list" class="polish-para-list" hidden></div>
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/polish.js?v=20261211d"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/polish.js?v=20261211e"></script>{% endblock %}
