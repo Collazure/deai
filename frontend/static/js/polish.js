@@ -5,6 +5,8 @@
 
     var runBtn = document.getElementById("polish-run-btn");
     var stopBtn = document.getElementById("polish-stop-btn");
+    var activePolishAbort = null;
+    var activePolishCancelled = false;
     var copyBtn = document.getElementById("polish-copy-btn");
     var fullReportBtn = document.getElementById("polish-recheck-page-btn");
     var thresholdSel = document.getElementById("polish-threshold");
@@ -1551,6 +1553,8 @@
 
         runBtn.disabled = true;
         if (stopBtn) { stopBtn.disabled = false; stopBtn.textContent = polishLang() === "zh" ? "停止" : "Stop"; }
+        activePolishCancelled = false;
+        activePolishAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
         copyBtn.disabled = true;
         fullReportBtn.disabled = true;
         paraList.hidden = true;
@@ -1629,7 +1633,7 @@
                     var localTimer = setInterval(refreshLocalProgress, 5000);
                     refreshLocalProgress();
                     var resp;
-                    var polishAbort = new AbortController();
+                    var polishAbort = activePolishAbort || new AbortController();
                     var polishTimeout = setTimeout(function () { polishAbort.abort(); }, 2700000);
                     try {
                         window.__sloptotalCancelUrl = pol.url + "/launcher/polish/cancel";
@@ -1657,6 +1661,11 @@
                         })
                     });
                     } catch (err) {
+                        if (activePolishCancelled) {
+                            hideProgress();
+                            showNotice(polishLang() === "zh" ? "已停止当前改写任务。" : "Polish task stopped.");
+                            return;
+                        }
                         if (err && err.name === "AbortError") {
                             throw new Error("本机仍可能在后台计算。此次网页等待达到 45 分钟上限；请查看本机算力状态后再重试。 / Local request reached its 45-minute limit; check local GPU status before retrying.");
                         }
@@ -1755,6 +1764,11 @@
                 var rewrittenDone = 0;
 
                 for (var i = 0; i < lines.length; i++) {
+                    if (activePolishCancelled) {
+                        hideProgress();
+                        showNotice(polishLang() === "zh" ? "已停止当前改写任务。" : "Polish task stopped.");
+                        return;
+                    }
                     var p = lines[i].trim();
                     if (p.length < 50) {
                         rewritten.push(lines[i]);
@@ -1855,9 +1869,15 @@
             renderSlopPanel("result");
         } catch (err) {
             hideProgress();
-            showNotice((err && err.message) || "Polish failed.");
+            if (activePolishCancelled) {
+                showNotice(polishLang() === "zh" ? "已停止当前改写任务。" : "Polish task stopped.");
+            } else {
+                showNotice((err && err.message) || "Polish failed.");
+            }
         } finally {
             runBtn.disabled = false;
+            activePolishAbort = null;
+            window.__sloptotalCancelUrl = null;
             if (stopBtn) { stopBtn.disabled = true; stopBtn.textContent = polishLang() === "zh" ? "停止" : "Stop"; }
         }
     }
@@ -1906,10 +1926,15 @@
 
     if (stopBtn) stopBtn.addEventListener("click", function () {
         var url = window.__sloptotalCancelUrl;
-        if (!url) return;
+        activePolishCancelled = true;
         stopBtn.disabled = true;
         stopBtn.textContent = polishLang() === "zh" ? "正在停止…" : "Stopping…";
-        fetch(url, { method: "POST" }).catch(function () {});
+        if (url) {
+            fetch(url, { method: "POST", keepalive: true }).catch(function () {});
+        }
+        if (activePolishAbort) {
+            try { activePolishAbort.abort(); } catch (e) {}
+        }
     });
     runBtn.addEventListener("click", runPolish);
 
@@ -2051,19 +2076,6 @@
         wrap.appendChild(roundsCtl.label);
         var sentence = mkCheck("polish-sentence-level", zh ? "句级细改（更慢）" : "Sentence-level (slower)");
         var surgery = mkCheck("polish-style-surgery", zh ? "文体手术" : "Style surgery");
-        var stopBtn = document.createElement("button");
-        stopBtn.type = "button";
-        stopBtn.className = "st-btn st-btn--ghost";
-        stopBtn.style.cssText = "padding:3px 10px;font-size:12px";
-        stopBtn.textContent = zh ? "终止任务" : "Stop";
-        stopBtn.addEventListener("click", function () {
-            var url = window.__sloptotalCancelUrl;
-            if (!url) return;
-            stopBtn.disabled = true;
-            fetch(url, { method: "POST" }).catch(function () {}).then(function () {
-                setTimeout(function () { stopBtn.disabled = false; }, 4000);
-            });
-        });
         wrap.appendChild(sentence.label);
         wrap.appendChild(surgery.label);
         var host = strengthLabel ? strengthLabel.parentNode : null;
