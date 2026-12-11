@@ -274,6 +274,53 @@ def index_gov(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
     )
 
 
+def index_cs_openalex(conn, max_files: int = 0) -> None:
+    specs = [
+        (str(STORAGE_ROOT / "zh_papers" / "cs_openalex" / "*.jsonl.gz"), "csl"),
+        (str(STORAGE_ROOT / "arxiv" / "cs_openalex" / "*.jsonl.gz"), "arxiv"),
+    ]
+    for pat, source_name in specs:
+        files = sorted(glob.glob(pat))
+        if max_files:
+            files = files[:max_files]
+        for fp in files:
+            p = Path(fp)
+            mtime = p.stat().st_mtime
+            if _already_indexed(conn, str(p), mtime):
+                continue
+            print(f"[indexer] indexing CS OpenAlex ({source_name}): {p.name}", flush=True)
+            batch = []
+            total_docs = 0
+            total_fps = 0
+            with gzip.open(p, "rt", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    text = str(obj.get("text") or "").strip()
+                    if len(text) < 40:
+                        continue
+                    ext_id = str(obj.get("id") or f"oa:{p.stem}:{total_docs}")
+                    title = str(obj.get("title") or ext_id)[:240]
+                    url = str(obj.get("url") or "")
+                    fps = extract_fingerprints(text)
+                    if not fps:
+                        continue
+                    batch.append((source_name, ext_id, title, url, text, fps))
+                    if len(batch) >= BATCH_SIZE:
+                        d, f = _insert_batch(conn, batch)
+                        total_docs += d
+                        total_fps += f
+                        batch.clear()
+            if batch:
+                d, f = _insert_batch(conn, batch)
+                total_docs += d
+                total_fps += f
+            _mark_file(conn, str(p), mtime, total_docs, total_fps, "done")
+            print(f"[indexer] CS OpenAlex done {p.name}: docs={total_docs} fps={total_fps}", flush=True)
+
+
 def index_wiki(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
     _index_mnbvc_dir(
         conn,
@@ -296,6 +343,7 @@ def main() -> int:
     try:
         if args.only in ("all", "csl"):
             index_csl(conn)
+            index_cs_openalex(conn, max_files=args.max_files)
         if args.only in ("all", "gov"):
             index_gov(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
         if args.only in ("all", "wiki"):
