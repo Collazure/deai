@@ -25,15 +25,16 @@ STATUS_FILE = STORAGE_ROOT / "sync_status.json"
 SOURCES = [
     ("CShorten/ML-ArXiv-Papers", "", STORAGE_ROOT / "arxiv", r"^ML-Arxiv-Papers\.csv$", 1),
     ("yilmazzey/aclAnthology-9k-filtered", "", STORAGE_ROOT / "arxiv" / "acl_anthology", r"^data\.jsonl$", 1),
-    ("common-pile/peS2o_filtered", "", STORAGE_ROOT / "arxiv" / "pes2o", r"^peS2o-\d+\.json\.gz$", 4),
+    ("common-pile/peS2o_filtered", "", STORAGE_ROOT / "arxiv" / "pes2o", r"^peS2o-\d+\.json\.gz$", 8),
     ("common-pile/pubmed_filtered", "", STORAGE_ROOT / "arxiv" / "pubmed", r"^licensed_pubmed-\d+\.json\.gz$", 1),
     ("beta3/3M_Academic_Papers_Titles_and_Abstracts", "", STORAGE_ROOT / "arxiv" / "papers_3m", r"^cleaned_papers\.csv$", 1),
     ("common-pile/arxiv_papers", "", STORAGE_ROOT / "arxiv" / "common-pile-arxiv_papers", r"^\d+_arxiv-papers\.jsonl\.gz$", 25),
     ("liwu/MNBVC", "patent/20250103", STORAGE_ROOT / "zh_papers" / "mnbvc_patent", r"\.jsonl\.gz$", 80),
     ("liwu/MNBVC", "gov/20230172", STORAGE_ROOT / "zh_papers" / "mnbvc_gov", r"^GovReport\.jsonl\.gz$", 1),
     ("liwu/MNBVC", "wiki/20230923", STORAGE_ROOT / "zh_papers" / "mnbvc_wiki", r"^\d+\.jsonl\.gz$", 20),
+    ("liwu/MNBVC", "wiki/20230197", STORAGE_ROOT / "zh_papers" / "mnbvc_wiki_lg", r"^\d+\.jsonl\.gz$", 50),
     ("liwu/MNBVC", "medical/20250624", STORAGE_ROOT / "zh_papers" / "mnbvc_medical", r"\.jsonl\.gz$", 5),
-    ("liwu/MNBVC", "co_ann_report/20230125", STORAGE_ROOT / "zh_papers" / "mnbvc_co_ann", r"\.jsonl\.gz$", 10),
+    ("liwu/MNBVC", "co_ann_report/20230125", STORAGE_ROOT / "zh_papers" / "mnbvc_co_ann", r"\.jsonl\.gz$", 20),
 ]
 
 

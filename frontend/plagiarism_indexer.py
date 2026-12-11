@@ -559,6 +559,13 @@ def index_wiki(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
         max_files=max_files,
         max_docs_per_file=max_docs_per_file,
     )
+    _index_mnbvc_dir(
+        conn,
+        str(STORAGE_ROOT / "zh_papers" / "mnbvc_wiki_lg" / "*.jsonl.gz"),
+        "wiki",
+        max_files=max_files,
+        max_docs_per_file=max_docs_per_file,
+    )
 
 
 def main() -> int:

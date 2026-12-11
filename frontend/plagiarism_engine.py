@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import html as _html
 import json
 import os
 import re
@@ -230,6 +231,87 @@ def _fuzzy_norm_zh(norm_clause: str) -> str:
     return s
 
 
+def _query_so360(query: str, timeout: float = 5.0) -> list[dict]:
+    ck = "so360:" + query
+    now = time.monotonic()
+    hit = _ONLINE_CACHE.get(ck)
+    if hit and (now - hit[0]) < _ONLINE_CACHE_TTL:
+        return hit[1]
+    url = "https://www.so.com/s?q=" + urllib.parse.quote(query)
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
+            "Accept-Language": "zh-CN,zh;q=0.9",
+        },
+    )
+    out: list[dict] = []
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw_html = resp.read(250000).decode("utf-8", "replace")
+        cleaned = re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", raw_html, flags=re.S | re.I)
+        blocks = re.findall(r"<li[^>]*class=\"res-list[^\"]*\"[^>]*>(.*?)</li>", cleaned, re.S)
+        for idx, blk in enumerate(blocks[:6]):
+            tm = re.search(r"<h3[^>]*>.*?<a[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", blk, re.S)
+            title = _html.unescape(re.sub(r"<[^>]+>", "", tm.group(2))).strip() if tm else ""
+            href = tm.group(1) if tm else ""
+            txt = re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", blk))).strip()
+            if len(txt) < 30 or "AI正在分析" in txt:
+                continue
+            out.append({
+                "source": "web",
+                "ext_id": f"so360:{hashlib.md5((href or txt[:40]).encode()).hexdigest()[:12]}",
+                "title": title or f"全网检索结果 #{idx + 1}",
+                "url": href if href.startswith("http") else "",
+                "text": (title + "\n" + txt).strip(),
+            })
+    except Exception:
+        pass
+    if len(_ONLINE_CACHE) > 200:
+        _ONLINE_CACHE.clear()
+    _ONLINE_CACHE[ck] = (now, out)
+    return out
+
+
+def _query_zhwiki(query: str, timeout: float = 5.0) -> list[dict]:
+    ck = "zhwiki:" + query
+    now = time.monotonic()
+    hit = _ONLINE_CACHE.get(ck)
+    if hit and (now - hit[0]) < _ONLINE_CACHE_TTL:
+        return hit[1]
+    url = (
+        "https://zh.wikipedia.org/w/api.php?action=query&list=search&srsearch="
+        + urllib.parse.quote(query)
+        + "&format=json&srlimit=4"
+    )
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "SlopTotal-Research/1.0 (https://sloptotal.mon1tr.com; admin@mon1tr.com)"},
+    )
+    out: list[dict] = []
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        for it in (data.get("query") or {}).get("search") or []:
+            title = str(it.get("title") or "").strip()
+            snip = _html.unescape(re.sub(r"<[^>]+>", "", str(it.get("snippet") or ""))).strip()
+            if len(snip) < 25:
+                continue
+            out.append({
+                "source": "zhwiki",
+                "ext_id": f"zhwiki:{it.get('pageid', title)}",
+                "title": f"{title}（中文维基）",
+                "url": f"https://zh.wikipedia.org/wiki/{urllib.parse.quote(title)}",
+                "text": (title + "\n" + snip).strip(),
+            })
+    except Exception:
+        pass
+    if len(_ONLINE_CACHE) > 200:
+        _ONLINE_CACHE.clear()
+    _ONLINE_CACHE[ck] = (now, out)
+    return out
+
+
 def _query_crossref(query: str, timeout: float = 5.0) -> list[dict]:
     ck = "cr:" + query
     now = time.monotonic()
@@ -421,9 +503,19 @@ def _fetch_online_candidates(raw_text: str, timeout: float = 7.5) -> list[dict]:
     seen_keys: set[str] = set()
     results: list[dict] = []
     next_id = -100
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    with ThreadPoolExecutor(max_workers=10) as ex:
         futs = [ex.submit(_query_openalex, q, 5.5) for q in oa_qs]
         futs.extend(ex.submit(_query_baike, t, 4.0) for t in bk_ts)
+        # Live Chinese web + Wikipedia snippets for textbook/standard/policy coverage
+        for q in oa_qs[:4]:
+            if _CJK_RE.search(q):
+                futs.append(ex.submit(_query_so360, q, 5.0))
+        for q in oa_qs[:2]:
+            if _CJK_RE.search(q):
+                futs.append(ex.submit(_query_zhwiki, q, 5.0))
+        # Also include exact book/policy titles in quotes for So360
+        for m in re.findall(r"《([^《》]{4,28})》", raw_text)[:2]:
+            futs.append(ex.submit(_query_so360, m, 5.0))
         # If query has Latin/English content, also query Crossref
         if any(re.search(r"[A-Za-z]{4,}", q) for q in oa_qs):
             for q in oa_qs[:3]:

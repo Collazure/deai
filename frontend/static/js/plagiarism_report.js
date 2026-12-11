@@ -29,6 +29,8 @@
         if (src === "openalex") return zh ? "OpenAlex 学术库" : "OpenAlex Scholarly";
         if (src === "crossref") return "Crossref";
         if (src === "baike") return zh ? "百度百科" : "Baidu Baike";
+        if (src === "zhwiki") return zh ? "中文维基" : "Chinese Wikipedia";
+        if (src === "web") return zh ? "全网检索" : "Web Search";
         if (src === "reference") return zh ? "自定义对照文本" : "Custom Reference";
         return src || "";
     }
