@@ -75,18 +75,23 @@ bash install.sh --engine-models --service</code></pre>
                     <li>Linux cannot borrow system RAM, so with &lt; 16 GB VRAM detection runs on the CPU and the GPU is kept for the rewrite model.</li>
                 </ul>
             </article>
-            <article class="st-panel docs-article">
+            <article class="st-panel docs-article" data-os="skills" hidden>
+                <h2>3. Install &amp; Use the Agent Skill</h2>
+                <p>Extract <code>sloptotal-backend-skill.zip</code> into your agent's skills directory (e.g. <code>~/.agents/skills/sloptotal-backend/</code> or <code>~/.gemini/config/skills/sloptotal-backend/</code>):</p>
+                <pre class="docs-code"><code>mkdir -p ~/.agents/skills
+unzip sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pre>
+                <ul>
+                    <li><strong>Routine runs</strong>: The agent reads only <code>SKILL.md</code> and calls <code>st_cli.py</code> or <code>127.0.0.1:8090</code> APIs directly.</li>
+                    <li><strong>First-time setup</strong>: If no backend is installed, the agent loads <code>references/DEPLOY.md</code> on demand to detect your OS, download &amp; install the backend from this server, and register <code>SLOPTOTAL_HOME</code> and <code>PATH</code>.</li>
+                </ul>
+            </article>
+            <article class="st-panel docs-article" data-os="windows">
                 <h2>4. Connect</h2>
                 <p>Open <code>http://127.0.0.1:8090/launcher/status</code> to check the launcher is online, then on this site open <em>Compute → Local GPU</em> and keep <code>http://127.0.0.1:8090</code>. If your GPU has 8 GB or less, set <em>Text Detection Backend</em> to <em>Server CPU Only</em>: only the rewrite model is loaded into VRAM. Details: <a href="/guide#local-gpu">deployment guide →</a></p>
             </article>
-            <article class="st-panel docs-article" id="agent-skill">
-                <h2>5. Agent Skill (CLI / Headless Automation)</h2>
-                <p>Let AI coding agents operate your Local GPU backend directly from the terminal (<code>status</code>, <code>update</code>, <code>analyze</code>, <code>polish</code>) without opening a browser.</p>
-                <div class="st-inline-row" style="gap:10px;flex-wrap:wrap;margin:10px 0">
-                    <a class="st-btn st-btn--primary" href="/static/skills/sloptotal-backend-skill.zip" download="sloptotal-backend-skill.zip">Download Skill Bundle (.zip)</a>
-                    <a class="st-btn st-btn--secondary" href="/static/skills/SKILL.md" download="SKILL.md">Download SKILL.md</a>
-                </div>
-                <p class="docs-note">Already bundled inside every backend package at <code>skills/sloptotal-backend/SKILL.md</code> + <code>st_cli.py</code>.</p>
+            <article class="st-panel docs-article" data-os="ubuntu" hidden>
+                <h2>4. Connect</h2>
+                <p>Open <code>http://127.0.0.1:8090/launcher/status</code> to check the launcher is online, then on this site open <em>Compute → Local GPU</em> and keep <code>http://127.0.0.1:8090</code>. If your GPU has 8 GB or less, set <em>Text Detection Backend</em> to <em>Server CPU Only</em>: only the rewrite model is loaded into VRAM. Details: <a href="/guide#local-gpu">deployment guide →</a></p>
             </article>
         </div>
         <div class="docs-lang" data-doc-lang="zh" hidden>
@@ -145,25 +150,30 @@ bash install.sh --engine-models --service</code></pre>
                     <li>Linux 不能借用内存，所以显存 &lt; 16 GB 时检测在 CPU 上运行，GPU 只给改写模型。</li>
                 </ul>
             </article>
-            <article class="st-panel docs-article">
+            <article class="st-panel docs-article" data-os="skills" hidden>
+                <h2>3. 安装与使用 Agent Skill</h2>
+                <p>将 <code>sloptotal-backend-skill.zip</code> 解压到 Agent 的 skills 目录（例如 <code>~/.agents/skills/sloptotal-backend/</code> 或 <code>~/.gemini/config/skills/sloptotal-backend/</code>）：</p>
+                <pre class="docs-code"><code>mkdir -p ~/.agents/skills
+unzip sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pre>
+                <ul>
+                    <li><strong>日常运行（轻量）</strong>：Agent 仅读取 <code>SKILL.md</code>，直接调用 <code>st_cli.py</code> 或本地 <code>127.0.0.1:8090</code> 接口执行检测、改写与更新，不读取部署文档。</li>
+                    <li><strong>首次按需部署</strong>：若本机尚未安装后端，Agent 会按需读取 <code>references/DEPLOY.md</code>，自动识别 Windows / Linux、从本站拉取安装包完成部署并配置 <code>SLOPTOTAL_HOME</code> 与 <code>PATH</code> 环境变量。</li>
+                </ul>
+            </article>
+            <article class="st-panel docs-article" data-os="windows">
                 <h2>4. 连接本站</h2>
                 <p>访问 <code>http://127.0.0.1:8090/launcher/status</code> 确认在线，然后在本站 <em>算力配置 → 本地 GPU</em> 保持 <code>http://127.0.0.1:8090</code>。显存 ≤ 8 GB 时建议把<em>文本检测算力</em>设为<em>仅使用服务器 CPU</em>，显存里只装改写模型。详见 <a href="/guide#local-gpu-zh">部署指引 →</a></p>
             </article>
-            <article class="st-panel docs-article" id="agent-skill-zh">
-                <h2>5. Agent 操作 Skill（命令行 / 无浏览器自动调用）</h2>
-                <p>供 AI Agent 在终端直接通过命令行或 HTTP API 调用本地后端执行状态检查、增量更新、文本检测与论文降 AI 改写，无需打开网页。</p>
-                <div class="st-inline-row" style="gap:10px;flex-wrap:wrap;margin:10px 0">
-                    <a class="st-btn st-btn--primary" href="/static/skills/sloptotal-backend-skill.zip" download="sloptotal-backend-skill.zip">下载 Skill 完整包 (.zip)</a>
-                    <a class="st-btn st-btn--secondary" href="/static/skills/SKILL.md" download="SKILL.md">单独下载 SKILL.md</a>
-                </div>
-                <p class="docs-note">所有后端安装包内也已内置于 <code>skills/sloptotal-backend/SKILL.md</code> 与 <code>st_cli.py</code>。</p>
+            <article class="st-panel docs-article" data-os="ubuntu" hidden>
+                <h2>4. 连接本站</h2>
+                <p>访问 <code>http://127.0.0.1:8090/launcher/status</code> 确认在线，然后在本站 <em>算力配置 → 本地 GPU</em> 保持 <code>http://127.0.0.1:8090</code>。显存 ≤ 8 GB 时建议把<em>文本检测算力</em>设为<em>仅使用服务器 CPU</em>，显存里只装改写模型。详见 <a href="/guide#local-gpu-zh">部署指引 →</a></p>
             </article>
         </div>
     </div>
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/download.js?v=20261208f"></script>
+<script src="/static/js/download.js?v=20261211a"></script>
 <script>
 (function () {
     function syncDocLang() {

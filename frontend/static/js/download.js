@@ -158,13 +158,50 @@
         return card;
     }
 
+    function renderSkillsTab(host, zh) {
+        var box = el("div", "st-panel");
+        box.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft)";
+        box.appendChild(el("h3", null, zh ? "SlopTotal Agent Skill（命令行 / 无浏览器自动调用）" : "SlopTotal Agent Skill (CLI / Headless Control)"));
+        box.appendChild(el("p", null, zh
+            ? "让 AI Agent 直接在终端通过 st_cli.py / HTTP API 完成状态检查、增量更新、文本检测与论文降 AI 改写；内含按需调用的 references/DEPLOY.md 部署子指引（常规运行不读取），未安装后端时可自动识别系统、拉取安装并写入环境变量。"
+            : "Let AI agents run status, incremental updates, detection, and de-AI polishing via st_cli.py / HTTP API without a browser. Includes an on-demand references/DEPLOY.md sub-guide (skipped during routine runs) to auto-detect OS, install the backend, and configure environment variables."));
+
+        var row = el("div", "st-inline-row");
+        row.style.cssText = "flex-wrap:wrap;gap:12px;margin:12px 0 6px";
+        var zipBtn = el("a", "st-btn st-btn--primary", zh ? "下载 Skill 完整包 (.zip) ↓" : "Download Skill Bundle (.zip) ↓");
+        zipBtn.href = "/static/skills/sloptotal-backend-skill.zip";
+        zipBtn.setAttribute("download", "sloptotal-backend-skill.zip");
+        var mdBtn = el("a", "st-btn st-btn--secondary", zh ? "单独下载 SKILL.md ↓" : "Download SKILL.md ↓");
+        mdBtn.href = "/static/skills/SKILL.md";
+        mdBtn.setAttribute("download", "SKILL.md");
+        row.appendChild(zipBtn);
+        row.appendChild(mdBtn);
+        box.appendChild(row);
+
+        var ul = el("ul");
+        ul.style.cssText = "margin:8px 0 0 1.2em;font-size:13px";
+        [
+            zh ? "SKILL.md — 常规运行指令（status / update / analyze / polish）" : "SKILL.md — Routine operations (status / update / analyze / polish)",
+            zh ? "references/DEPLOY.md — 按需部署子指引（自动识别系统、拉包安装、写入 PATH）" : "references/DEPLOY.md — On-demand auto-deployment & env setup sub-guide",
+            zh ? "st_cli.py — 零依赖 Python CLI，可直接命令行或被 Agent 调用" : "st_cli.py — Zero-dependency Python CLI for terminal & agent automation",
+            zh ? "AGENTS.md — 后端目录 Agent 入口说明" : "AGENTS.md — Backend folder agent entry guide"
+        ].forEach(function (t) { ul.appendChild(el("li", null, t)); });
+        box.appendChild(ul);
+        host.appendChild(box);
+    }
+
     function render() {
         var host = document.getElementById("edition-body");
         if (!host) return;
         var zh = lang() === "zh";
         host.textContent = "";
-        var editions = manifest && manifest.editions;
-        if (!editions || !Object.keys(editions).length) {
+        var editions = manifest && manifest.editions ? Object.assign({}, manifest.editions) : {};
+        editions.skills = editions.skills || {
+            label_en: "Skills (Agent)",
+            label_zh: "Skills（Agent）",
+            is_skill_tab: true
+        };
+        if (!Object.keys(editions).length) {
             host.appendChild(el("p", "docs-note", zh ? "下载信息暂不可用。" : "Download info unavailable."));
             return;
         }
@@ -173,6 +210,10 @@
         showOsArticles(current);
 
         var ed = editions[current];
+        if (ed && ed.is_skill_tab) {
+            renderSkillsTab(host, zh);
+            return;
+        }
         var lead = pick(ed, "lead", zh);
         if (lead) host.appendChild(el("p", null, lead));
         var pkgs = ed.packages || [];
