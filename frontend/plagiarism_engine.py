@@ -504,45 +504,42 @@ def _fetch_online_candidates(raw_text: str, timeout: float = 7.5) -> list[dict]:
     results: list[dict] = []
     next_id = -100
     with ThreadPoolExecutor(max_workers=10) as ex:
-        futs = [ex.submit(_query_openalex, q, 5.5) for q in oa_qs]
+        futs = [ex.submit(_query_openalex, q, 5.5) for q in oa_qs[:5]]
+        futs.extend(ex.submit(_query_crossref, q, 5.5) for q in oa_qs[:4])
         futs.extend(ex.submit(_query_baike, t, 4.0) for t in bk_ts)
         # Live Chinese web + Wikipedia snippets for textbook/standard/policy coverage
-        for q in oa_qs[:4]:
-            if _CJK_RE.search(q):
-                futs.append(ex.submit(_query_so360, q, 5.0))
         for q in oa_qs[:2]:
             if _CJK_RE.search(q):
-                futs.append(ex.submit(_query_zhwiki, q, 5.0))
+                futs.append(ex.submit(_query_so360, q, 4.5))
+                futs.append(ex.submit(_query_zhwiki, q, 4.5))
         # Also include exact book/policy titles in quotes for So360
         for m in re.findall(r"《([^《》]{4,28})》", raw_text)[:2]:
-            futs.append(ex.submit(_query_so360, m, 5.0))
-        # If query has Latin/English content, also query Crossref
-        if any(re.search(r"[A-Za-z]{4,}", q) for q in oa_qs):
-            for q in oa_qs[:3]:
-                if re.search(r"[A-Za-z]{4,}", q):
-                    futs.append(ex.submit(_query_crossref, q, 5.0))
-        for fut in as_completed(futs, timeout=timeout):
-            try:
-                items = fut.result(timeout=0.5)
-            except Exception:
-                continue
-            for it in items:
-                key = it["source"] + ":" + it["ext_id"]
-                if key in seen_keys:
+            futs.append(ex.submit(_query_so360, m, 4.5))
+        try:
+            for fut in as_completed(futs, timeout=timeout):
+                try:
+                    items = fut.result(timeout=0.5)
+                except Exception:
                     continue
-                seen_keys.add(key)
-                results.append(
-                    {
-                        "doc_id": next_id,
-                        "source": it["source"],
-                        "ext_id": it["ext_id"],
-                        "title": it["title"],
-                        "url": it["url"],
-                        "text": it["text"],
-                        "fp_hits": 1,
-                    }
-                )
-                next_id -= 1
+                for it in items:
+                    key = it["source"] + ":" + it["ext_id"]
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    results.append(
+                        {
+                            "doc_id": next_id,
+                            "source": it["source"],
+                            "ext_id": it["ext_id"],
+                            "title": it["title"],
+                            "url": it["url"],
+                            "text": it["text"],
+                            "fp_hits": 1,
+                        }
+                    )
+                    next_id -= 1
+        except Exception:
+            pass
     return results
 
 
@@ -700,14 +697,17 @@ def _cross_lingual_candidates(
     translated_pairs: list[tuple[int, int, str, str]] = []
     with ThreadPoolExecutor(max_workers=4) as ex:
         futs = {ex.submit(_translate_text, s, sl, tl, 4.5): (qs, qe, s) for qs, qe, s in picked}
-        for fut in as_completed(futs, timeout=7.0):
-            qs, qe, orig_s = futs[fut]
-            try:
-                tr = fut.result(timeout=0.5)
-            except Exception:
-                tr = ""
-            if tr and len(tr) >= 12:
-                translated_pairs.append((qs, qe, orig_s, tr))
+        try:
+            for fut in as_completed(futs, timeout=7.0):
+                qs, qe, orig_s = futs[fut]
+                try:
+                    tr = fut.result(timeout=0.5)
+                except Exception:
+                    tr = ""
+                if tr and len(tr) >= 12:
+                    translated_pairs.append((qs, qe, orig_s, tr))
+        except Exception:
+            pass
 
     if not translated_pairs:
         return [], []
