@@ -103,6 +103,10 @@
                         <input type="checkbox" id="polish-restructure">
                         <span data-i18n="polish_page.restructure">Break Rigid Structure (API)</span>
                     </label>
+                    <label class="st-check-row" title="After the initial polish finishes, automatically audits and refines sentences that still carry AI fingerprints">
+                        <input type="checkbox" id="polish-auto-scalpel">
+                        <span data-i18n="polish_page.auto_scalpel">Auto-refine flagged sentences (Audit + Scalpel)</span>
+                    </label>
                     <label class="st-check-row" id="polish-cross-model-wrap" hidden title="Switches to a second saved LLM API from a different model family in Round 2 to break single-model fingerprints">
                         <input type="checkbox" id="polish-cross-model">
                         <span data-i18n="polish_page.cross_model">Cross-Model Assist (R2)</span>
@@ -117,6 +121,7 @@
                 </div>
                 <textarea id="polish-output" class="polish-textarea" readonly placeholder="Polished text will appear here…" data-i18n-placeholder="polish_page.out_placeholder"></textarea>
                 <div class="st-inline-row" style="justify-content:flex-end;flex-wrap:wrap;gap:8px">
+                    <button type="button" id="polish-scalpel-auto-btn" class="st-btn st-btn--primary" disabled data-i18n="polish_page.scalpel_auto">One-Click Scalpel Refine</button>
                     <button type="button" id="polish-slop-recheck-btn" class="st-btn st-btn--ghost" disabled data-i18n="polish_page.slop_recheck">Check Result Fingerprints</button>
                     <button type="button" id="polish-copy-btn" class="st-btn st-btn--secondary" disabled data-i18n="polish.copy">Copy polished text</button>
                     <button type="button" id="polish-recheck-page-btn" class="st-btn st-btn--ghost" disabled data-i18n="polish_page.open_full_report">Open full 27-engine report →</button>
@@ -130,4 +135,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/polish.js?v=20261211b"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/polish.js?v=20261211c"></script>{% endblock %}

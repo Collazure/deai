@@ -25,6 +25,8 @@
     var slopRecheckBtn = document.getElementById("polish-slop-recheck-btn");
     var slopPanel = document.getElementById("polish-slop-panel");
     var scalpelBtn = document.getElementById("polish-scalpel-btn");
+    var scalpelAutoBtn = document.getElementById("polish-scalpel-auto-btn");
+    var autoScalpelChk = document.getElementById("polish-auto-scalpel");
     var scalpelPanel = document.getElementById("polish-scalpel-panel");
     var beforePill = document.getElementById("polish-before-pill");
     var strengthLabel = document.getElementById("polish-strength-label");
@@ -34,7 +36,7 @@
 
     var OPTS_KEY = "sloptotal:polish_opts_v1";
     function loadPolishOpts() {
-        var def = { noThink: true, parallel: true, pivot: true, restructure: false, crossModel: false, register: "auto" };
+        var def = { noThink: true, parallel: true, pivot: true, restructure: false, autoScalpel: false, crossModel: false, register: "auto" };
         try {
             var raw = localStorage.getItem(OPTS_KEY);
             if (raw) return Object.assign(def, JSON.parse(raw));
@@ -47,6 +49,7 @@
             parallel: parallelChk ? !!parallelChk.checked : true,
             pivot: pivotChk ? !!pivotChk.checked : true,
             restructure: restructureChk ? !!restructureChk.checked : false,
+            autoScalpel: autoScalpelChk ? !!autoScalpelChk.checked : false,
             crossModel: crossModelChk ? !!crossModelChk.checked : false,
             register: registerSel ? registerSel.value : "auto"
         };
@@ -59,6 +62,7 @@
             parallel: parallelChk ? !!parallelChk.checked : true,
             pivot: pivotChk ? !!pivotChk.checked : true,
             restructure: restructureChk ? !!restructureChk.checked : false,
+            autoScalpel: autoScalpelChk ? !!autoScalpelChk.checked : false,
             crossModel: crossModelChk ? !!crossModelChk.checked : false,
             register: registerSel ? registerSel.value : "auto"
         };
@@ -69,6 +73,7 @@
         if (parallelChk) { parallelChk.checked = opts.parallel; parallelChk.addEventListener("change", savePolishOpts); }
         if (pivotChk) { pivotChk.checked = opts.pivot; pivotChk.addEventListener("change", savePolishOpts); }
         if (restructureChk) { restructureChk.checked = !!opts.restructure; restructureChk.addEventListener("change", savePolishOpts); }
+        if (autoScalpelChk) { autoScalpelChk.checked = !!opts.autoScalpel; autoScalpelChk.addEventListener("change", savePolishOpts); }
         if (crossModelChk) { crossModelChk.checked = opts.crossModel; crossModelChk.addEventListener("change", savePolishOpts); }
         if (registerSel) { registerSel.value = opts.register || "auto"; registerSel.addEventListener("change", savePolishOpts); }
     })();
@@ -583,6 +588,99 @@
 
         scalpelPanel.appendChild(list);
         scalpelPanel.hidden = false;
+    }
+
+    async function runOneClickScalpelRefine(fromAuto) {
+        var zh = polishLang() === "zh";
+        var baseText = (outputEl.value || "").trim() ? outputEl.value : inputEl.value;
+        if (!baseText || !baseText.trim()) {
+            showNotice(zh ? "请先生成改写结果或输入原文。" : "Generate a polished result or paste text first.");
+            return;
+        }
+        var pol = window.ST_COMPUTE ? window.ST_COMPUTE.resolvePolishBackend() : { type: "none" };
+        if (pol.type === "none") {
+            showNotice(zh ? "请先配置本地 GPU 或自定义 LLM API 后再执行手术刀精修。" : "Configure a Local GPU or LLM API first.");
+            return;
+        }
+        if (scalpelAutoBtn) {
+            scalpelAutoBtn.disabled = true;
+            scalpelAutoBtn.textContent = zh ? "手术刀精修中…" : "Refining…";
+        }
+        if (!fromAuto) {
+            activePolishCancelled = false;
+            runBtn.disabled = true;
+            if (stopBtn) { stopBtn.disabled = false; stopBtn.textContent = zh ? "停止" : "Stop"; }
+        }
+        try {
+            scalpelState.target = (outputEl.value || "").trim() ? "result" : "source";
+            scalpelState.segments = splitSentencesWithSeps(baseText);
+            var targetIdxs = [];
+            scalpelState.segments.forEach(function (seg, idx) {
+                if (!seg.editable) return;
+                if (scanAiFingerprints(seg.core).total > 0) targetIdxs.push(idx);
+            });
+            if (!targetIdxs.length && scanAiFingerprints(baseText).uniformFlag) {
+                // Break uniform sentence-length rhythm on up to 4 longest medium sentences
+                var rhythmCands = [];
+                scalpelState.segments.forEach(function (seg, idx) {
+                    if (seg.editable && seg.core.length >= 22) rhythmCands.push({ idx: idx, len: seg.core.length });
+                });
+                rhythmCands.sort(function (a, b) { return b.len - a.len; });
+                targetIdxs = rhythmCands.slice(0, 4).map(function (x) { return x.idx; });
+            }
+            if (!targetIdxs.length) {
+                renderSlopPanel("result");
+                renderScalpelPanel(false);
+                setProgress(100, zh ? "学术体检未发现明显 AI 套话句，无需额外手术刀精修。" : "No AI cliché sentences detected.");
+                return;
+            }
+            var anchors = parseAnchors();
+            var applied = 0;
+            for (var k = 0; k < targetIdxs.length; k++) {
+                if (activePolishCancelled) break;
+                var segIdx = targetIdxs[k];
+                var seg = scalpelState.segments[segIdx];
+                var pct = 90 + Math.round((8 * (k + 1)) / targetIdxs.length);
+                setProgress(pct, (zh ? "一键手术刀精修高分句 " : "Scalpel refining sentence ") + (k + 1) + "/" + targetIdxs.length + "…");
+                try {
+                    await rewriteSingleSentence(segIdx);
+                    if (seg.candidate && seg.candidate !== seg.core) {
+                        var v = validateRewriteCandidate(seg.core, seg.candidate, anchors);
+                        if (v.ok) {
+                            seg.core = seg.candidate;
+                            seg.candidate = null;
+                            applied++;
+                            applyScalpelReassembly();
+                        } else {
+                            seg.candidate = null;
+                        }
+                    }
+                } catch (sErr) {
+                    seg.candidate = null;
+                }
+            }
+            renderScalpelPanel(false);
+            renderSlopPanel("result");
+            if (autoRecheckChk && autoRecheckChk.checked && outputEl.value.trim() && !activePolishCancelled) {
+                setProgress(98, zh ? "正在复测精修后最终 AI 分数…" : "Re-checking final score after scalpel…");
+                var postRep = await analyzeText(outputEl.value);
+                var postSc = postRep.overall_score;
+                afterPill.textContent = "After: " + postSc;
+                afterPill.hidden = false;
+                setProgress(100, (zh ? "一键手术刀精修完成：替换 " + applied + "/" + targetIdxs.length + " 句，当前得分 " + postSc : "Scalpel refined " + applied + "/" + targetIdxs.length + " sentence(s); score " + postSc));
+            } else {
+                setProgress(100, zh ? "一键手术刀精修完成：已优化 " + applied + "/" + targetIdxs.length + " 句。" : "Scalpel refined " + applied + "/" + targetIdxs.length + " sentence(s).");
+            }
+        } finally {
+            if (scalpelAutoBtn) {
+                scalpelAutoBtn.disabled = !(outputEl.value || "").trim();
+                scalpelAutoBtn.textContent = zh ? "一键手术刀压分" : "One-Click Scalpel Refine";
+            }
+            if (!fromAuto) {
+                runBtn.disabled = false;
+                if (stopBtn) { stopBtn.disabled = true; stopBtn.textContent = zh ? "停止" : "Stop"; }
+            }
+        }
     }
 
     var afterPill = document.getElementById("polish-after-pill");
@@ -1710,7 +1808,11 @@
                     copyBtn.disabled = false;
                     fullReportBtn.disabled = false;
                     if (slopRecheckBtn) slopRecheckBtn.disabled = false;
+                    if (scalpelAutoBtn) scalpelAutoBtn.disabled = false;
                     renderSlopPanel("result");
+                    if (autoScalpelChk && autoScalpelChk.checked && !activePolishCancelled) {
+                        await runOneClickScalpelRefine(true);
+                    }
                     return;
                 }
             }
@@ -1840,6 +1942,7 @@
             copyBtn.disabled = false;
             fullReportBtn.disabled = false;
             if (slopRecheckBtn) slopRecheckBtn.disabled = false;
+            if (scalpelAutoBtn) scalpelAutoBtn.disabled = false;
 
             if (summaryRows.length) {
                 var failedRows = summaryRows.filter(function (r) { return r.status === "failed"; });
@@ -1884,6 +1987,9 @@
                 setProgress(100, "Polish completed.");
             }
             renderSlopPanel("result");
+            if (autoScalpelChk && autoScalpelChk.checked && !activePolishCancelled) {
+                await runOneClickScalpelRefine(true);
+            }
         } catch (err) {
             hideProgress();
             if (activePolishCancelled) {
@@ -2106,6 +2212,7 @@
         scalpelState.target = (outputEl.value || "").trim() ? "result" : "source";
         renderScalpelPanel(true);
     });
+    if (scalpelAutoBtn) scalpelAutoBtn.addEventListener("click", function () { runOneClickScalpelRefine(false); });
     if (anchorsExtractBtn) {
         anchorsExtractBtn.addEventListener("click", function () {
             var terms = autoExtractAnchors(inputEl.value);
