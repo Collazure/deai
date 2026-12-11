@@ -24,6 +24,14 @@
             <div id="polish-notice-text"></div>
         </div>
 
+        <div id="polish-queue-bar" class="st-card" hidden style="margin-bottom:10px;padding:10px 14px;font-size:13px;line-height:1.5">
+            <div class="st-inline-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <span id="polish-queue-summary"></span>
+                <button type="button" id="polish-queue-clear-btn" class="st-btn st-btn--ghost" style="padding:2px 8px;font-size:12px;min-height:auto" data-i18n="polish_page.queue_clear">Clear Queue</button>
+            </div>
+            <div id="polish-queue-list" style="margin-top:6px;display:flex;flex-direction:column;gap:4px"></div>
+        </div>
+
         <div id="polish-progress" class="st-prog" hidden>
             <div class="st-prog__track"><div class="st-prog__bar" id="polish-progress-bar"></div></div>
             <div class="st-prog__label">
@@ -128,4 +136,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/polish.js?v=20261211e"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/polish.js?v=20261211f"></script>{% endblock %}

@@ -1648,9 +1648,160 @@
         };
     }
 
+    var queueBar = document.getElementById("polish-queue-bar");
+    var queueSummaryEl = document.getElementById("polish-queue-summary");
+    var queueListEl = document.getElementById("polish-queue-list");
+    var queueClearBtn = document.getElementById("polish-queue-clear-btn");
+    var polishQueue = [];
+    var activePolishJob = null;
+    var queueSeq = 0;
+    var avgMsPerChar = { local: 24, llm_api: 15 };
+    var queueTicker = null;
+
+    function estimateJobSeconds(charLen, polType) {
+        var rate = avgMsPerChar[polType === "local" ? "local" : "llm_api"] || 20;
+        return Math.max(8, Math.round((Math.max(50, charLen) * rate) / 1000));
+    }
+
+    function formatEta(sec, zh) {
+        var s = Math.max(1, Math.round(sec));
+        if (s < 60) return zh ? ("约 " + s + " 秒") : ("~" + s + "s");
+        var m = Math.floor(s / 60);
+        var r = s % 60;
+        return zh ? ("约 " + m + " 分 " + (r ? r + " 秒" : "")) : ("~" + m + "m " + (r ? r + "s" : ""));
+    }
+
+    function renderQueueBar() {
+        var zh = polishLang() === "zh";
+        if (runBtn) {
+            runBtn.disabled = false;
+            runBtn.textContent = activePolishJob
+                ? (zh ? "加入队列" : "Add to Queue")
+                : (zh ? "开始降 AI" : "Start Polish");
+        }
+        if (!queueBar || !queueSummaryEl || !queueListEl) return;
+        if (!activePolishJob && !polishQueue.length) {
+            queueBar.hidden = true;
+            if (queueTicker) { clearInterval(queueTicker); queueTicker = null; }
+            return;
+        }
+        queueBar.hidden = false;
+        if (!queueTicker && activePolishJob) {
+            queueTicker = setInterval(renderQueueBar, 1000);
+        }
+        var activeRem = 0;
+        if (activePolishJob) {
+            var elapsedSec = (Date.now() - activePolishJob.startedAt) / 1000;
+            activeRem = Math.max(3, Math.round(activePolishJob.estSec - elapsedSec));
+        }
+        var queuedSec = polishQueue.reduce(function (acc, j) { return acc + j.estSec; }, 0);
+        var totalEta = activeRem + queuedSec;
+        if (polishQueue.length > 0) {
+            queueSummaryEl.textContent = zh
+                ? ("正在处理任务 #" + activePolishJob.id + "（预计剩余 " + formatEta(activeRem, true) + "）· 队列中还有 " + polishQueue.length + " 个任务 · 全部预计 " + formatEta(totalEta, true))
+                : ("Running #" + activePolishJob.id + " (" + formatEta(activeRem, false) + " left) · " + polishQueue.length + " queued · Total ETA " + formatEta(totalEta, false));
+        } else if (activePolishJob) {
+            queueSummaryEl.textContent = zh
+                ? ("正在处理任务 #" + activePolishJob.id + "（" + activePolishJob.text.length + " 字）· 预计剩余 " + formatEta(activeRem, true))
+                : ("Running #" + activePolishJob.id + " (" + activePolishJob.text.length + " chars) · ETA " + formatEta(activeRem, false));
+        }
+        if (queueClearBtn) queueClearBtn.hidden = !polishQueue.length;
+        queueListEl.textContent = "";
+        var cumSec = activeRem;
+        polishQueue.forEach(function (item, idx) {
+            cumSec += item.estSec;
+            var row = document.createElement("div");
+            row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 8px;border-radius:6px;background:rgba(128,128,128,0.08)";
+            var left = document.createElement("span");
+            var preview = item.text.replace(/\s+/g, " ").slice(0, 28);
+            left.textContent = (zh ? "排队第 " + (idx + 1) + " 位" : "Queue #" + (idx + 1))
+                + " · #" + item.id + " (" + item.text.length + (zh ? " 字" : " chars") + ") · "
+                + (zh ? "预计等待 " : "ETA ") + formatEta(cumSec, zh) + " · " + preview + (item.text.length > 28 ? "…" : "");
+            var rmBtn = document.createElement("button");
+            rmBtn.type = "button";
+            rmBtn.className = "st-btn st-btn--ghost";
+            rmBtn.style.cssText = "padding:1px 7px;font-size:12px;min-height:auto";
+            rmBtn.textContent = zh ? "移除" : "Remove";
+            rmBtn.addEventListener("click", function () {
+                polishQueue = polishQueue.filter(function (q) { return q.id !== item.id; });
+                renderQueueBar();
+            });
+            row.appendChild(left);
+            row.appendChild(rmBtn);
+            queueListEl.appendChild(row);
+        });
+    }
+
+    if (queueClearBtn) {
+        queueClearBtn.addEventListener("click", function () {
+            polishQueue = [];
+            renderQueueBar();
+        });
+    }
+
     async function runPolish() {
-        showNotice("");
         var raw = inputEl.value.trim();
+        var zh = polishLang() === "zh";
+        if (raw.length < 50) {
+            showNotice(zh ? "请输入至少 50 个字符。" : "Please enter at least 50 characters.");
+            return;
+        }
+        var pol = window.ST_COMPUTE ? window.ST_COMPUTE.resolvePolishBackend() : { type: "none" };
+        if (pol.type === "none") {
+            showNotice(zh ? "未配置改写算力，请启动本机 GPU 节点或登录后配置自定义 LLM API。" : "No Polish backend configured. Sign in to add your own client-routed LLM API, or start your Local GPU node.");
+            if (window.ST_COMPUTE) window.ST_COMPUTE.openAccountDialog();
+            return;
+        }
+        var job = {
+            id: ++queueSeq,
+            text: raw,
+            threshold: Number(thresholdSel.value || 40),
+            autoRecheck: !!autoRecheckChk.checked,
+            polType: pol.type,
+            estSec: estimateJobSeconds(raw.length, pol.type),
+            startedAt: 0
+        };
+        polishQueue.push(job);
+        if (activePolishJob) {
+            var pos = polishQueue.length;
+            var waitSec = Math.max(3, Math.round(activePolishJob.estSec - (Date.now() - activePolishJob.startedAt) / 1000))
+                + polishQueue.reduce(function (a, b) { return a + b.estSec; }, 0);
+            showNotice(zh
+                ? ("已加入队列 #" + job.id + "（当前排第 " + pos + " 位，预计 " + formatEta(waitSec, true) + " 完成），可继续修改左侧文本提交下一条。")
+                : ("Queued #" + job.id + " (position #" + pos + ", ETA " + formatEta(waitSec, false) + ")."));
+            renderQueueBar();
+            return;
+        }
+        await drainPolishQueue();
+    }
+
+    async function drainPolishQueue() {
+        while (polishQueue.length > 0) {
+            var job = polishQueue.shift();
+            job.startedAt = Date.now();
+            activePolishJob = job;
+            if (inputEl.value.trim() !== job.text) {
+                inputEl.value = job.text;
+            }
+            renderQueueBar();
+            try {
+                await executePolishJob(job);
+            } finally {
+                var elapsedMs = Date.now() - job.startedAt;
+                if (!activePolishCancelled && elapsedMs > 1500 && job.text.length >= 50) {
+                    var key = job.polType === "local" ? "local" : "llm_api";
+                    var sampleRate = elapsedMs / job.text.length;
+                    avgMsPerChar[key] = Math.round(avgMsPerChar[key] * 0.6 + sampleRate * 0.4);
+                }
+                activePolishJob = null;
+                renderQueueBar();
+            }
+        }
+    }
+
+    async function executePolishJob(job) {
+        showNotice("");
+        var raw = job ? job.text : inputEl.value.trim();
         if (raw.length < 50) {
             showNotice("Please enter at least 50 characters.");
             return;
@@ -1662,7 +1813,6 @@
             return;
         }
 
-        runBtn.disabled = true;
         if (stopBtn) { stopBtn.disabled = false; stopBtn.textContent = polishLang() === "zh" ? "停止" : "Stop"; }
         activePolishCancelled = false;
         activePolishAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -1672,8 +1822,8 @@
         paraList.textContent = "";
         afterPill.hidden = true;
 
-        var threshold = Number(thresholdSel.value || 40);
-        var autoRecheck = !!autoRecheckChk.checked;
+        var threshold = job ? job.threshold : Number(thresholdSel.value || 40);
+        var autoRecheck = job ? job.autoRecheck : !!autoRecheckChk.checked;
 
         try {
             if (pol.type === "local") {
@@ -1999,7 +2149,6 @@
                 showNotice((err && err.message) || "Polish failed.");
             }
         } finally {
-            runBtn.disabled = false;
             activePolishAbort = null;
             window.__sloptotalCancelUrl = null;
             if (stopBtn) { stopBtn.disabled = true; stopBtn.textContent = polishLang() === "zh" ? "停止" : "Stop"; }
