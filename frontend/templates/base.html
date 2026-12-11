@@ -26,6 +26,7 @@
             <nav class="st-header__nav" aria-label="Main">
                 <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %} data-i18n="nav.detector">Detect</a>
                 <a href="/polish"{% if request.url.path == "/polish" %} aria-current="page"{% endif %} data-i18n="nav.polish">Polish</a>
+                <a href="/plagiarism"{% if request.url.path == "/plagiarism" %} aria-current="page"{% endif %} data-i18n="nav.plagiarism">Plagiarism</a>
                 <a href="/guide"{% if request.url.path == "/guide" %} aria-current="page"{% endif %} data-i18n="nav.docs">Docs</a>
                 <a href="/download"{% if request.url.path == "/download" %} aria-current="page"{% endif %} data-i18n="nav.download">Download</a>
                 <button type="button" id="compute-modal-btn" class="st-pill-btn" aria-haspopup="dialog">
@@ -199,7 +200,7 @@
     </dialog>
 
     <script src="/static/js/compute.js?v=20261211a"></script>
-    <script src="/static/js/i18n.js?v=20261211c"></script>
+    <script src="/static/js/i18n.js?v=20261211d"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

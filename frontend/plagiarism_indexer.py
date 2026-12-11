@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Resumable, low-memory background indexer for SlopTotal plagiarism corpora.
+
+Indexes corpora on /home/collazure/storage/ into SQLite WAL in priority order:
+  1. CSL Chinese academic papers (csl_public.zip) — ~10s, immediate ZH coverage
+  2. Common-Pile arXiv papers (arxiv/common-pile-arxiv_papers/*.jsonl.gz)
+  3. MNBVC patents (zh_papers/mnbvc_patent/*.jsonl.gz)
+  4. arXiv OAI metadata snapshot (arxiv/arxiv-metadata-oai-snapshot.zip, when valid)
+
+Commits every 400 docs so the plagiarism server can query live while indexing continues.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import gzip
+import json
+import os
+import sys
+import time
+import zipfile
+import zlib
+from pathlib import Path
+
+from plagiarism_engine import DEFAULT_DB_PATH, MAX_DOC_CHARS_INDEX, extract_fingerprints, open_db
+
+STORAGE_ROOT = Path(os.getenv("PLAGIARISM_STORAGE_ROOT", "/home/collazure/storage"))
+BATCH_SIZE = 400
+
+
+def _already_indexed(conn, path_key: str, mtime: float) -> bool:
+    row = conn.execute(
+        "SELECT mtime, status FROM indexed_files WHERE path = ?", (path_key,)
+    ).fetchone()
+    return bool(row and row[1] == "done" and abs(row[0] - mtime) < 1.0)
+
+
+def _insert_batch(conn, batch: list[tuple[str, str, str, str, str, set[int]]]) -> tuple[int, int]:
+    if not batch:
+        return 0, 0
+    cur = conn.cursor()
+    docs_added = 0
+    fps_added = 0
+    cur.execute("BEGIN")
+    try:
+        for source, ext_id, title, url, text, fps in batch:
+            text_trim = text[:MAX_DOC_CHARS_INDEX]
+            text_z = zlib.compress(text_trim.encode("utf-8"), level=6)
+            cur.execute(
+                "INSERT INTO docs(source, ext_id, title, url, char_len, text_z) VALUES (?, ?, ?, ?, ?, ?)",
+                (source, ext_id, title[:300], url[:300], len(text_trim), text_z),
+            )
+            doc_id = cur.lastrowid
+            if fps:
+                cur.executemany(
+                    "INSERT OR IGNORE INTO fps(fp, doc_id) VALUES (?, ?)",
+                    [(fp, doc_id) for fp in fps],
+                )
+                fps_added += len(fps)
+            docs_added += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return docs_added, fps_added
+
+
+def _mark_file(conn, path_key: str, mtime: float, docs: int, fps: int, status: str = "done") -> None:
+    conn.execute(
+        """
+        INSERT INTO indexed_files(path, mtime, docs, fps, status, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(path) DO UPDATE SET
+            mtime=excluded.mtime, docs=excluded.docs, fps=excluded.fps,
+            status=excluded.status, updated_at=excluded.updated_at
+        """,
+        (path_key, mtime, docs, fps, status, time.time()),
+    )
+    conn.commit()
+
+
+def index_csl(conn, max_docs: int = 0) -> None:
+    zpath = STORAGE_ROOT / "zh_papers" / "csl_public.zip"
+    if not zpath.is_file():
+        return
+    mtime = zpath.stat().st_mtime
+    key = str(zpath)
+    if _already_indexed(conn, key, mtime):
+        print(f"[indexer] skip already indexed: {zpath.name}", flush=True)
+        return
+    print(f"[indexer] indexing CSL: {zpath}", flush=True)
+    batch = []
+    total_docs = 0
+    total_fps = 0
+    with zipfile.ZipFile(zpath) as zf:
+        for name in sorted(zf.namelist()):
+            if not name.endswith(".json") or "__MACOSX" in name:
+                continue
+            with zf.open(name) as fh:
+                for raw_line in fh:
+                    try:
+                        obj = json.loads(raw_line.decode("utf-8", errors="replace"))
+                    except Exception:
+                        continue
+                    title = str(obj.get("title") or "").strip()
+                    abst = str(obj.get("abst") or "").strip()
+                    text = (title + "\n" + abst).strip() if title else abst
+                    if len(text) < 30:
+                        continue
+                    fps = extract_fingerprints(text)
+                    if not fps:
+                        continue
+                    ext_id = f"csl:{name}:{obj.get('id', total_docs)}"
+                    batch.append(("csl", ext_id, title or f"CSL Paper #{obj.get('id', total_docs)}", "", text, fps))
+                    if len(batch) >= BATCH_SIZE:
+                        d, f = _insert_batch(conn, batch)
+                        total_docs += d
+                        total_fps += f
+                        batch.clear()
+                    if max_docs and total_docs >= max_docs:
+                        break
+    if batch:
+        d, f = _insert_batch(conn, batch)
+        total_docs += d
+        total_fps += f
+    _mark_file(conn, key, mtime, total_docs, total_fps, "done")
+    print(f"[indexer] CSL done: docs={total_docs} fps={total_fps}", flush=True)
+
+
+def index_arxiv_papers(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
+    files = sorted(glob.glob(str(STORAGE_ROOT / "arxiv" / "common-pile-arxiv_papers" / "*.jsonl.gz")))
+    if max_files:
+        files = files[:max_files]
+    for fp in files:
+        p = Path(fp)
+        mtime = p.stat().st_mtime
+        if _already_indexed(conn, str(p), mtime):
+            continue
+        print(f"[indexer] indexing arXiv shard: {p.name}", flush=True)
+        batch = []
+        total_docs = 0
+        total_fps = 0
+        try:
+            with gzip.open(p, "rt", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    text = str(obj.get("text") or "").strip()
+                    if len(text) < 200:
+                        continue
+                    meta = obj.get("metadata") or {}
+                    url = str(meta.get("url") or "")
+                    ext_id = str(obj.get("id") or p.stem)
+                    first_line = next((ln.strip() for ln in text.splitlines() if len(ln.strip()) >= 8), ext_id)
+                    title = first_line[:160]
+                    fps = extract_fingerprints(text)
+                    if not fps:
+                        continue
+                    batch.append(("arxiv", ext_id, title, url, text, fps))
+                    if len(batch) >= BATCH_SIZE:
+                        d, f = _insert_batch(conn, batch)
+                        total_docs += d
+                        total_fps += f
+                        batch.clear()
+                        print(f"  [arxiv:{p.name}] docs={total_docs} fps={total_fps}", flush=True)
+                    if max_docs_per_file and total_docs >= max_docs_per_file:
+                        break
+        except EOFError:
+            print(f"[indexer] partial gzip (still downloading?): {p.name}", flush=True)
+            if batch:
+                d, f = _insert_batch(conn, batch)
+                total_docs += d
+                total_fps += f
+            _mark_file(conn, str(p), mtime, total_docs, total_fps, "partial")
+            continue
+        if batch:
+            d, f = _insert_batch(conn, batch)
+            total_docs += d
+            total_fps += f
+        _mark_file(conn, str(p), mtime, total_docs, total_fps, "done")
+        print(f"[indexer] arXiv shard done {p.name}: docs={total_docs} fps={total_fps}", flush=True)
+
+
+def index_patents(conn, max_files: int = 0, max_docs_per_file: int = 0) -> None:
+    files = sorted(glob.glob(str(STORAGE_ROOT / "zh_papers" / "mnbvc_patent" / "*.jsonl.gz")))
+    if max_files:
+        files = files[:max_files]
+    for fp in files:
+        p = Path(fp)
+        mtime = p.stat().st_mtime
+        if _already_indexed(conn, str(p), mtime):
+            continue
+        print(f"[indexer] indexing patent shard: {p.name}", flush=True)
+        batch = []
+        total_docs = 0
+        total_fps = 0
+        try:
+            with gzip.open(p, "rt", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    if obj.get("是否重复文件"):
+                        continue
+                    paras = obj.get("段落") or []
+                    text = "\n".join(str(x.get("内容") or "").strip() for x in paras if isinstance(x, dict) and x.get("内容"))
+                    if len(text) < 120:
+                        continue
+                    ext_id = str(obj.get("文件名") or f"patent:{total_docs}")
+                    first_line = next((ln.strip() for ln in text.splitlines() if len(ln.strip()) >= 6), ext_id)
+                    title = f"{ext_id} · {first_line[:100]}"
+                    fps = extract_fingerprints(text)
+                    if not fps:
+                        continue
+                    batch.append(("patent", ext_id, title, "", text, fps))
+                    if len(batch) >= BATCH_SIZE:
+                        d, f = _insert_batch(conn, batch)
+                        total_docs += d
+                        total_fps += f
+                        batch.clear()
+                    if max_docs_per_file and total_docs >= max_docs_per_file:
+                        break
+        except EOFError:
+            print(f"[indexer] partial gzip: {p.name}", flush=True)
+            if batch:
+                d, f = _insert_batch(conn, batch)
+                total_docs += d
+                total_fps += f
+            _mark_file(conn, str(p), mtime, total_docs, total_fps, "partial")
+            continue
+        if batch:
+            d, f = _insert_batch(conn, batch)
+            total_docs += d
+            total_fps += f
+        _mark_file(conn, str(p), mtime, total_docs, total_fps, "done")
+        print(f"[indexer] patent shard done {p.name}: docs={total_docs} fps={total_fps}", flush=True)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Build/update SlopTotal plagiarism Winnowing index")
+    ap.add_argument("--db", default=str(DEFAULT_DB_PATH))
+    ap.add_argument("--only", choices=["all", "csl", "arxiv", "patent"], default="all")
+    ap.add_argument("--max-files", type=int, default=0)
+    ap.add_argument("--max-docs-per-file", type=int, default=0)
+    args = ap.parse_args()
+
+    conn = open_db(Path(args.db), read_only=False)
+    try:
+        if args.only in ("all", "csl"):
+            index_csl(conn)
+        if args.only in ("all", "arxiv"):
+            index_arxiv_papers(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
+        if args.only in ("all", "patent"):
+            index_patents(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
+    finally:
+        conn.close()
+    print("[indexer] All requested corpora finished.", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

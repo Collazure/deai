@@ -1105,6 +1105,16 @@ class WakeProxyHandler(BaseHTTPRequestHandler):
                 self._send_bytes(200, "text/html; charset=utf-8", shell.read_bytes(), cache="no-store")
                 return
 
+        if self.command in ("GET", "HEAD") and path == "/plagiarism":
+            shell = SHELLS_DIR / "plagiarism.html"
+            if shell.is_file():
+                self._send_bytes(200, "text/html; charset=utf-8", shell.read_bytes(), cache="no-store")
+                return
+
+        if path.startswith("/api/plagiarism/"):
+            self._proxy_to_upstream("127.0.0.1", 8095)
+            return
+
         if self.command in ("GET", "HEAD") and path == "/report/local":
             shell = SHELLS_DIR / "report_local.html"
             if shell.is_file():
