@@ -406,6 +406,147 @@ def index_medical(conn, max_files: int = 0) -> None:
     _index_mnbvc_dir(conn, str(STORAGE_ROOT / "zh_papers" / "mnbvc_medical" / "*.jsonl.gz"), "csl", max_files=max_files)
 
 
+def index_zh_abstracts(conn) -> None:
+    files = sorted(glob.glob(str(STORAGE_ROOT / "zh_papers" / "zh_abstracts" / "*.json")))
+    for fp in files:
+        p = Path(fp)
+        mtime = p.stat().st_mtime
+        if _already_indexed(conn, str(p), mtime):
+            continue
+        print(f"[indexer] indexing ZH abstracts: {p.name}", flush=True)
+        batch = []
+        total_docs = 0
+        total_fps = 0
+        raw_txt = p.read_text(encoding="utf-8", errors="replace").strip()
+        items = []
+        if raw_txt.startswith("["):
+            try:
+                items = json.loads(raw_txt)
+            except Exception:
+                items = []
+        else:
+            for ln in raw_txt.splitlines():
+                try:
+                    items.append(json.loads(ln))
+                except Exception:
+                    pass
+        for i, obj in enumerate(items):
+            if not isinstance(obj, dict):
+                continue
+            title = str(obj.get("title") or obj.get("标题") or obj.get("name") or "").strip()
+            body = str(
+                obj.get("text") or obj.get("abstract") or obj.get("abst") or obj.get("摘要") or obj.get("content") or ""
+            ).strip()
+            text = (title + "\n" + body).strip() if title else body
+            if len(text) < 40:
+                continue
+            fps = extract_fingerprints(text)
+            if not fps:
+                continue
+            ext_id = str(obj.get("id") or f"zhabst:{p.stem}:{i}")
+            batch.append(("csl", ext_id, title or ext_id, "", text, fps))
+            if len(batch) >= BATCH_SIZE:
+                d, f = _insert_batch(conn, batch)
+                total_docs += d
+                total_fps += f
+                batch.clear()
+        if batch:
+            d, f = _insert_batch(conn, batch)
+            total_docs += d
+            total_fps += f
+        _mark_file(conn, str(p), mtime, total_docs, total_fps, "done")
+        print(f"[indexer] ZH abstracts done {p.name}: docs={total_docs} fps={total_fps}", flush=True)
+
+
+def _index_common_pile_json_gz(conn, dir_glob: str, source_name: str, max_files: int = 0) -> None:
+    files = sorted(glob.glob(dir_glob))
+    if max_files:
+        files = files[:max_files]
+    for fp in files:
+        p = Path(fp)
+        mtime = p.stat().st_mtime
+        if _already_indexed(conn, str(p), mtime):
+            continue
+        print(f"[indexer] indexing {source_name} shard: {p.name}", flush=True)
+        batch = []
+        total_docs = 0
+        total_fps = 0
+        try:
+            with gzip.open(p, "rt", encoding="utf-8", errors="replace") as fh:
+                for i, line in enumerate(fh):
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    text = str(obj.get("text") or obj.get("abstract") or "").strip()
+                    if len(text) < 120:
+                        continue
+                    ext_id = str(obj.get("id") or f"{source_name}:{p.stem}:{i}")
+                    first_line = next((ln.strip() for ln in text.splitlines() if len(ln.strip()) >= 8), ext_id)
+                    title = str(obj.get("title") or first_line)[:180]
+                    url = str(obj.get("url") or "")
+                    fps = extract_fingerprints(text)
+                    if not fps:
+                        continue
+                    batch.append((source_name, ext_id, title, url, text, fps))
+                    if len(batch) >= BATCH_SIZE:
+                        d, f = _insert_batch(conn, batch)
+                        total_docs += d
+                        total_fps += f
+                        batch.clear()
+        except EOFError:
+            print(f"[indexer] partial gzip: {p.name}", flush=True)
+            if batch:
+                d, f = _insert_batch(conn, batch)
+                total_docs += d
+                total_fps += f
+            _mark_file(conn, str(p), mtime, total_docs, total_fps, "partial")
+            continue
+        if batch:
+            d, f = _insert_batch(conn, batch)
+            total_docs += d
+            total_fps += f
+        _mark_file(conn, str(p), mtime, total_docs, total_fps, "done")
+        print(f"[indexer] {source_name} shard done {p.name}: docs={total_docs} fps={total_fps}", flush=True)
+
+
+def index_3m_papers_csv(conn) -> None:
+    p = STORAGE_ROOT / "arxiv" / "papers_3m" / "cleaned_papers.csv"
+    if not p.is_file():
+        return
+    mtime = p.stat().st_mtime
+    if _already_indexed(conn, str(p), mtime):
+        return
+    print(f"[indexer] indexing 3M papers CSV: {p}", flush=True)
+    batch = []
+    total_docs = 0
+    total_fps = 0
+    with p.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+        reader = csv.DictReader(fh)
+        for i, row in enumerate(reader):
+            title = str(row.get("title") or row.get("Title") or "").strip()
+            abst = str(row.get("abstract") or row.get("Abstract") or "").strip()
+            text = (title + "\n" + abst).strip() if title else abst
+            if len(text) < 40:
+                continue
+            fps = extract_fingerprints(text)
+            if not fps:
+                continue
+            ext_id = str(row.get("id") or f"3m:{i}")
+            batch.append(("arxiv", ext_id, title or ext_id, "", text, fps))
+            if len(batch) >= BATCH_SIZE:
+                d, f = _insert_batch(conn, batch)
+                total_docs += d
+                total_fps += f
+                batch.clear()
+    if batch:
+        d, f = _insert_batch(conn, batch)
+        total_docs += d
+        total_fps += f
+    _mark_file(conn, str(p), mtime, total_docs, total_fps, "done")
+    print(f"[indexer] 3M papers CSV done: docs={total_docs} fps={total_fps}", flush=True)
+
+
 def index_co_ann(conn, max_files: int = 0) -> None:
     _index_mnbvc_dir(conn, str(STORAGE_ROOT / "zh_papers" / "mnbvc_co_ann" / "*.jsonl.gz"), "gov", max_files=max_files)
 
@@ -432,6 +573,7 @@ def main() -> int:
     try:
         if args.only in ("all", "csl"):
             index_csl(conn)
+            index_zh_abstracts(conn)
             index_medical(conn, max_files=args.max_files)
             index_cs_openalex(conn, max_files=args.max_files)
         if args.only in ("all", "gov"):
@@ -444,6 +586,9 @@ def main() -> int:
         if args.only in ("all", "arxiv"):
             index_ml_arxiv_csv(conn)
             index_acl_anthology(conn)
+            _index_common_pile_json_gz(conn, str(STORAGE_ROOT / "arxiv" / "pes2o" / "*.json.gz"), "arxiv", max_files=args.max_files)
+            _index_common_pile_json_gz(conn, str(STORAGE_ROOT / "arxiv" / "pubmed" / "*.json.gz"), "arxiv", max_files=args.max_files)
+            index_3m_papers_csv(conn)
             index_arxiv_papers(conn, max_files=args.max_files, max_docs_per_file=args.max_docs_per_file)
     finally:
         conn.close()

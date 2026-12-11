@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -24,6 +25,10 @@ STATUS_FILE = STORAGE_ROOT / "sync_status.json"
 SOURCES = [
     ("CShorten/ML-ArXiv-Papers", "", STORAGE_ROOT / "arxiv", r"^ML-Arxiv-Papers\.csv$", 1),
     ("yilmazzey/aclAnthology-9k-filtered", "", STORAGE_ROOT / "arxiv" / "acl_anthology", r"^data\.jsonl$", 1),
+    ("yuyijiong/Chinese_Paper_Abstract", "", STORAGE_ROOT / "zh_papers" / "zh_abstracts", r"\.json$", 10),
+    ("common-pile/peS2o_filtered", "", STORAGE_ROOT / "arxiv" / "pes2o", r"^peS2o-\d+\.json\.gz$", 4),
+    ("common-pile/pubmed_filtered", "", STORAGE_ROOT / "arxiv" / "pubmed", r"^licensed_pubmed-\d+\.json\.gz$", 1),
+    ("beta3/3M_Academic_Papers_Titles_and_Abstracts", "", STORAGE_ROOT / "arxiv" / "papers_3m", r"^cleaned_papers\.csv$", 1),
     ("common-pile/arxiv_papers", "", STORAGE_ROOT / "arxiv" / "common-pile-arxiv_papers", r"^\d+_arxiv-papers\.jsonl\.gz$", 25),
     ("liwu/MNBVC", "patent/20250103", STORAGE_ROOT / "zh_papers" / "mnbvc_patent", r"\.jsonl\.gz$", 80),
     ("liwu/MNBVC", "gov/20230172", STORAGE_ROOT / "zh_papers" / "mnbvc_gov", r"^GovReport\.jsonl\.gz$", 1),
@@ -77,7 +82,7 @@ def main() -> int:
             if want_sz > 0 and cur_sz == want_sz:
                 skipped += 1
                 continue
-            furl = f"https://hf-mirror.com/datasets/{repo}/resolve/main/{rel}"
+            furl = f"https://hf-mirror.com/datasets/{repo}/resolve/main/{urllib.parse.quote(rel, safe='/')}"
             print(f"[sync] downloading {repo}/{rel} ({cur_sz // 1048576}MB -> {want_sz // 1048576}MB)", flush=True)
             res = subprocess.run(
                 ["curl", "-fL", "-C", "-", "--retry", "4", "--retry-delay", "3", "-sS", "-o", str(dst), furl],
