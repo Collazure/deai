@@ -89,6 +89,7 @@ POLISH_CONFIG_CACHE = WORK_DIR / ".sloptotal_polish_config.json"
 BACKEND_VERSION_FALLBACK = "2026.12.11.1"
 _polish_cfg_cache: dict = {}
 _polish_cfg_fetched_at: float = 0.0
+_OLLAMA_MODELS_CACHE: dict[str, Any] = {"models": set(), "fetched_at": 0.0}
 PRIMARY_ORIGIN = "https://sloptotal.mon1tr.com"
 POLISH_MODEL = (
     os.getenv("POLISH_MODEL")
@@ -283,15 +284,61 @@ def _read_backend_code_version() -> str:
     return BACKEND_VERSION_FALLBACK
 
 
+def _list_ollama_models(force: bool = False) -> set[str]:
+    """Return installed Ollama model names (with and without :latest), cached for 60s."""
+    now = time.monotonic()
+    cached = _OLLAMA_MODELS_CACHE.get("models")
+    if not force and cached and (now - float(_OLLAMA_MODELS_CACHE.get("fetched_at") or 0.0)) < 60:
+        return cached
+    try:
+        req = urllib.request.Request(
+            f"http://{OLLAMA_HOST}:{OLLAMA_PORT}/api/tags",
+            headers={"User-Agent": "SlopTotal-GPU-Launcher/1.0"},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        names: set[str] = set()
+        for entry in (data.get("models") or []):
+            name = str(entry.get("name") or "").strip()
+            if not name:
+                continue
+            names.add(name)
+            if name.endswith(":latest"):
+                names.add(name[: -len(":latest")])
+        _OLLAMA_MODELS_CACHE["models"] = names
+        _OLLAMA_MODELS_CACHE["fetched_at"] = now
+        return names
+    except Exception:
+        return cached if isinstance(cached, set) else set()
+
+
 def _select_polish_model(gpu_info: dict | None = None) -> str:
-    """Choose the installed model from total VRAM, honoring an explicit override or server config."""
+    """Choose the best installed model from total VRAM, honoring an explicit override or server config."""
     if POLISH_MODEL:
         return POLISH_MODEL
     info = gpu_info if gpu_info is not None else _detect_gpu_info()
     cfg = _get_polish_config()
+    candidates: list[str] = []
+    if info["gpu_tier"] == "high" and cfg.get("polish_model_high"):
+        candidates.append(str(cfg["polish_model_high"]).strip())
+    raw_cands = cfg.get("polish_model_candidates")
+    if isinstance(raw_cands, list):
+        for c in raw_cands:
+            cs = str(c or "").strip()
+            if cs and cs not in candidates:
+                candidates.append(cs)
+    default_model = str(cfg.get("polish_model_default") or "sloptotal-deai").strip()
+    if default_model and default_model not in candidates:
+        candidates.append(default_model)
+    installed = _list_ollama_models()
+    if installed:
+        for cand in candidates:
+            if cand in installed:
+                return cand
     if info["gpu_tier"] == "high":
         return str(cfg.get("polish_model_high") or "sloptotal-deai-qwen3")
-    return str(cfg.get("polish_model_default") or "sloptotal-deai")
+    return default_model or "sloptotal-deai"
 
 
 def _detect_gpu_name() -> str:
@@ -2052,13 +2099,22 @@ class LauncherHandler(BaseHTTPRequestHandler):
                     except (TypeError, ValueError):
                         strength = None
                 global _polish_active, _score_backend
-                detect_backend = str(req.get("detect_backend") or "local").lower()
+                raw_det = str(req.get("detect_backend") or "auto").strip().lower()
+                if raw_det == "server":
+                    resolved_score_backend = "server"
+                elif raw_det == "local":
+                    resolved_score_backend = "local"
+                else:
+                    vram_gb = float(_detect_gpu_info().get("vram_total_gb") or 0.0)
+                    vram_thresh = float(_get_polish_config().get("server_score_vram_threshold_gb", 10.0))
+                    resolved_score_backend = "server" if vram_gb <= vram_thresh else "local"
+                detect_backend = resolved_score_backend
                 with _polish_start_lock:
                     busy = _polish_active
                     if not busy:
                         _polish_active = True
                         _polish_cancel.clear()
-                        _score_backend = "server" if detect_backend == "server" else "local"
+                        _score_backend = resolved_score_backend
                 if busy:
                     if _polish_cancel.is_set():
                         msg = ("上一个任务正在停止，请几秒后重试。 / "

@@ -1918,7 +1918,8 @@
                             style_surgery: window.__sloptotalGetStyleSurgery ? window.__sloptotalGetStyleSurgery() : false,
                             // "server" = Server CPU Only: the launcher scores via the cloud
                             // /api/polish-score and keeps only the rewrite model in VRAM.
-                            detect_backend: window.ST_COMPUTE ? window.ST_COMPUTE.resolveDetectBackend() : "local"
+                            // "auto" lets the local launcher offload scoring to the server on <=10 GB GPUs.
+                            detect_backend: (window.ST_COMPUTE && window.ST_COMPUTE.getPrefs) ? (window.ST_COMPUTE.getPrefs().detect_backend || "auto") : "auto"
                         })
                     });
                     } catch (err) {

@@ -1,7 +1,13 @@
 {
-  "config_version": "2026.12.11.1",
+  "config_version": "2026.12.28.1",
   "polish_model_high": "sloptotal-deai-qwen3",
-  "polish_model_default": "sloptotal-deai",
+  "polish_model_default": "sloptotal-deai-bilingual-retrain",
+  "polish_model_candidates": [
+    "sloptotal-deai-bilingual-retrain",
+    "sloptotal-deai-bilingual",
+    "sloptotal-deai"
+  ],
+  "server_score_vram_threshold_gb": 10.0,
   "train_system_prompt": "将下面段落改写为自然、平实、非对称句式的人类学术表达，保留所有数据、专有名词与文献角标。",
   "cliche_ban_list": "极大地/深刻地/显著地/综上所述/值得注意的是/不仅如此/与此同时/由此可见/毋庸置疑/赋能/助力/抓手/闭环/底层逻辑/深度融合/范式/生态/维度",
   "deconstruct_prompt_template": "请将下面这段中文拆解为纯事实要点列表（每行一条），严格遵守：\n1. 必须原样保留所有数字、年份、百分比、专有名词、引号内原话以及 [1]、[6-7] 等全部文献角标；\n2. 彻底剥离修辞、评价性形容词、排比结构和“综上所述/值得注意的是/然而/不仅如此”等过渡词；\n3. 只输出纯事实要点列表，不要任何开场白或解释。\n\n原文：\n{paragraph}",
