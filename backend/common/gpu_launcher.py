@@ -78,19 +78,20 @@ _semantic_lock = threading.Lock()
 OLLAMA_HOST = "127.0.0.1"
 OLLAMA_PORT = 11434
 
-SYNC_MANIFEST_URL = "https://sloptotal.mon1tr.com/api/sync/manifest"
-SYNC_BUNDLE_URL = "https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz"
-CALIBRATION_LIVE_URL = "https://sloptotal.mon1tr.com/api/calibration/live"
+SYNC_MANIFEST_URL = "https://sloptotal.m3m3.net/api/sync/manifest"
+SYNC_BUNDLE_URL = "https://sloptotal.m3m3.net/api/sync/bundle.tar.gz"
+CALIBRATION_LIVE_URL = "https://sloptotal.m3m3.net/api/calibration/live"
 POLISH_CONFIG_URL = os.getenv(
     "SLOPTOTAL_POLISH_CONFIG_URL",
-    "https://sloptotal.mon1tr.com/static/backend-config/polish_config.json",
+    "https://sloptotal.m3m3.net/static/backend-config/polish_config.json",
 ).strip()
 POLISH_CONFIG_CACHE = WORK_DIR / ".sloptotal_polish_config.json"
-BACKEND_VERSION_FALLBACK = "2026.12.30.1"
+BACKEND_VERSION_FALLBACK = "2026.12.30.4"
 _polish_cfg_cache: dict = {}
 _polish_cfg_fetched_at: float = 0.0
 _OLLAMA_MODELS_CACHE: dict[str, Any] = {"models": set(), "fetched_at": 0.0}
-PRIMARY_ORIGIN = "https://sloptotal.mon1tr.com"
+PRIMARY_ORIGIN = "https://sloptotal.m3m3.net"
+ALLOWED_ORIGINS = {"https://sloptotal.m3m3.net", "https://sloptotal.mon1tr.com"}
 POLISH_MODEL = (
     os.getenv("POLISH_MODEL")
     or os.getenv("SLOPTOTAL_POLISH_MODEL")
@@ -108,7 +109,7 @@ DOC_ANALYZE_TIMEOUT_SEC = 600
 # (loads ~12 GB of detectors); "server" = the site's /api/polish-score, used when
 # the user picked "Server CPU Only" detection so only the rewrite model (Ollama)
 # touches this machine's GPU. Set per job from the request's detect_backend.
-SCORE_SERVER_URL = os.getenv("SLOPTOTAL_SCORE_SERVER", "https://sloptotal.mon1tr.com").rstrip("/")
+SCORE_SERVER_URL = os.getenv("SLOPTOTAL_SCORE_SERVER", "https://sloptotal.m3m3.net").rstrip("/")
 SERVER_SCORE_TIMEOUT_SEC = 300
 _score_backend = "local"
 
@@ -1934,7 +1935,7 @@ class LauncherHandler(BaseHTTPRequestHandler):
 
     def _cors_origin(self) -> str:
         origin = self.headers.get("Origin", "").strip()
-        if origin == PRIMARY_ORIGIN or origin.startswith(
+        if origin in ALLOWED_ORIGINS or origin.startswith(
             ("http://localhost", "http://127.0.0.1")
         ):
             return origin

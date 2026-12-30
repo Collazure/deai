@@ -195,7 +195,7 @@
                 "请帮我一键部署并连接 SlopTotal 本地 GPU 后端（无浏览器命令行模式）：",
                 "1. 先拉取并阅读官方 Agent Skill：https://sloptotal.m3m3.net/static/skills/SKILL.md（完整包：https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip ，首次部署请按需阅读包内 references/DEPLOY.md）。",
                 "2. " + osLine,
-                "3. 启动本地守护端（127.0.0.1:8090），运行 python st_cli.py status 确认 launcher=online、polish_model=sloptotal-deai-v8、version=2026.12.30.3。",
+                "3. 启动本地守护端（127.0.0.1:8090），运行 python st_cli.py status 确认 launcher=online、polish_model=sloptotal-deai-v8、version=2026.12.30.4。",
                 "4. 完成后告诉我部署目录与可用状态，随时等待我发文件进行检测（analyze）或降 AI 改写（polish）。"
             ].join("\n");
         }
@@ -208,7 +208,7 @@
             "Please set up and connect the SlopTotal Local GPU backend headlessly on my machine:",
             "1. Fetch and read the official Agent Skill: https://sloptotal.m3m3.net/static/skills/SKILL.md (bundle: https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip; read references/DEPLOY.md on demand for first-time setup).",
             "2. " + osLineEn,
-            "3. Start the launcher (127.0.0.1:8090) and verify via `python st_cli.py status` that launcher=online, polish_model=sloptotal-deai-v8, version=2026.12.30.3.",
+            "3. Start the launcher (127.0.0.1:8090) and verify via `python st_cli.py status` that launcher=online, polish_model=sloptotal-deai-v8, version=2026.12.30.4.",
             "4. Report the install folder and readiness so I can send files for `analyze` or `polish` right away."
         ].join("\n");
     }

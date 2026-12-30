@@ -25,7 +25,7 @@ import urllib.request
 from pathlib import Path
 
 DEFAULT_LOCAL = os.getenv("SLOPTOTAL_LOCAL_URL", "http://127.0.0.1:8090").rstrip("/")
-DEFAULT_SERVER = os.getenv("SLOPTOTAL_SERVER_URL", "https://sloptotal.mon1tr.com").rstrip("/")
+DEFAULT_SERVER = os.getenv("SLOPTOTAL_SERVER_URL", "https://sloptotal.m3m3.net").rstrip("/")
 
 
 def _req_json(

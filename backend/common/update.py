@@ -26,7 +26,7 @@ from pathlib import Path
 
 DEFAULT_MANIFEST_URL = os.getenv(
     "SLOPTOTAL_UPDATE_URL",
-    "https://sloptotal.mon1tr.com/static/backend-update/manifest.json",
+    "https://sloptotal.m3m3.net/static/backend-update/manifest.json",
 ).strip()
 
 LOCAL_MANIFEST_NAME = ".sloptotal_manifest.json"
