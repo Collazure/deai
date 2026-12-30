@@ -12,6 +12,7 @@
     var OS_KEY = "sloptotal:download_os";
     var manifest = null;
     var current = null;
+    var promptOs = "windows";
 
     var ROUTES = {
         direct:    { en: "Direct link", zh: "本站直链", cls: "st-btn--primary" },
@@ -158,13 +159,99 @@
         return card;
     }
 
+    function copyText(text, btn, zh) {
+        var orig = btn.textContent;
+        function done() {
+            btn.textContent = zh ? "已复制 ✓" : "Copied ✓";
+            setTimeout(function () { btn.textContent = orig; }, 2000);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, fallback);
+        } else {
+            fallback();
+        }
+        function fallback() {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.cssText = "position:fixed;left:-9999px;top:0";
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand("copy"); } catch (e) {}
+            document.body.removeChild(ta);
+            done();
+        }
+    }
+
+    function makeAgentPrompt(os, zh) {
+        var isWin = os === "windows";
+        var isLinux = os === "ubuntu";
+        if (zh) {
+            var osLine = isWin
+                ? "当前系统：Windows 10/11（PowerShell）。下载 https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Windows-20261230.zip 解压并展平目录后运行 powershell -ExecutionPolicy Bypass -File .\\install.ps1 -DownloadModel（会自动用 curl.exe 断点续传下载 5.4 GB 的 sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf 并导入 Ollama 为 sloptotal-deai-v8），同时写入用户环境变量 SLOPTOTAL_HOME / SLOPTOTAL_LOCAL_URL / PATH。"
+                : isLinux
+                    ? "当前系统：Ubuntu / Linux。下载 https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Ubuntu-20261230.tar.gz 解压后运行 bash install.sh --download-model --engine-models --service（无需 sudo，自动下载 5.4 GB 的 v8_1 GGUF 并导入 Ollama 为 sloptotal-deai-v8），并写入 SLOPTOTAL_HOME / PATH。"
+                    : "请先自动检测当前操作系统（Windows / Linux）与 NVIDIA 显存，再按对应平台下载安装最新 20261230 后端与 5.4 GB 的 sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf，配置 SLOPTOTAL_HOME / PATH。";
+            return [
+                "请帮我一键部署并连接 SlopTotal 本地 GPU 后端（无浏览器命令行模式）：",
+                "1. 先拉取并阅读官方 Agent Skill：https://sloptotal.m3m3.net/static/skills/SKILL.md（完整包：https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip ，首次部署请按需阅读包内 references/DEPLOY.md）。",
+                "2. " + osLine,
+                "3. 启动本地守护端（127.0.0.1:8090），运行 python st_cli.py status 确认 launcher=online、polish_model=sloptotal-deai-v8、version=2026.12.30.3。",
+                "4. 完成后告诉我部署目录与可用状态，随时等待我发文件进行检测（analyze）或降 AI 改写（polish）。"
+            ].join("\n");
+        }
+        var osLineEn = isWin
+            ? "OS: Windows 10/11 (PowerShell). Download https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Windows-20261230.zip, extract and flatten the folder, run powershell -ExecutionPolicy Bypass -File .\\install.ps1 -DownloadModel (uses curl.exe resumable download for the 5.4 GB sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf and registers sloptotal-deai-v8 in Ollama), and persist SLOPTOTAL_HOME / SLOPTOTAL_LOCAL_URL / PATH."
+            : isLinux
+                ? "OS: Ubuntu / Linux. Download https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Ubuntu-20261230.tar.gz, extract it, run bash install.sh --download-model --engine-models --service (no sudo; fetches the 5.4 GB v8_1 GGUF and creates sloptotal-deai-v8 in Ollama), and add SLOPTOTAL_HOME / PATH."
+                : "Auto-detect my OS (Windows / Linux) and NVIDIA VRAM, then install the matching 20261230 backend package + 5.4 GB sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf and configure SLOPTOTAL_HOME / PATH.";
+        return [
+            "Please set up and connect the SlopTotal Local GPU backend headlessly on my machine:",
+            "1. Fetch and read the official Agent Skill: https://sloptotal.m3m3.net/static/skills/SKILL.md (bundle: https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip; read references/DEPLOY.md on demand for first-time setup).",
+            "2. " + osLineEn,
+            "3. Start the launcher (127.0.0.1:8090) and verify via `python st_cli.py status` that launcher=online, polish_model=sloptotal-deai-v8, version=2026.12.30.3.",
+            "4. Report the install folder and readiness so I can send files for `analyze` or `polish` right away."
+        ].join("\n");
+    }
+
     function renderSkillsTab(host, zh) {
+        var promptCard = el("div", "st-panel");
+        promptCard.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft)";
+        promptCard.appendChild(el("h3", null, zh ? "一键甩给 AI Agent（复制 Prompt 自动安装与运行）" : "1-Click Agent Prompt (Copy & Paste to Auto-Install & Run)"));
+        promptCard.appendChild(el("p", null, zh
+            ? "把下方指令直接粘贴给任意本地 AI Agent（Antigravity / Claude Code / Cursor / Codex 等），Agent 会自动拉取 Skill、安装 20261230 后端与 5.4 GB v8_1 改写模型、写好环境变量并启动服务。"
+            : "Paste the prompt below into any local AI agent (Antigravity, Claude Code, Cursor, Codex, etc.). It will fetch the skill, install the 20261230 backend + 5.4 GB v8_1 model, configure PATH/env vars, and start the launcher."));
+
+        var osRow = el("div", "st-inline-row");
+        osRow.style.cssText = "flex-wrap:wrap;gap:8px;margin:10px 0";
+        var pre = el("pre", "docs-code");
+        pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:8px 0 10px;max-width:100%;overflow-x:auto";
+        var code = el("code", null, makeAgentPrompt(promptOs, zh));
+        pre.appendChild(code);
+
+        var copyBtn = el("button", "st-btn st-btn--primary", zh ? "一键复制 Agent 指令" : "Copy Agent Prompt");
+        copyBtn.type = "button";
+        copyBtn.addEventListener("click", function () { copyText(makeAgentPrompt(promptOs, zh), copyBtn, zh); });
+
+        [["windows", "Windows"], ["ubuntu", "Ubuntu / Linux"], ["auto", zh ? "自动识别" : "Auto-detect"]].forEach(function (pair) {
+            var b = el("button", "st-btn " + (promptOs === pair[0] ? "st-btn--primary" : "st-btn--ghost"), pair[1]);
+            b.type = "button";
+            b.addEventListener("click", function () {
+                promptOs = pair[0];
+                render();
+            });
+            osRow.appendChild(b);
+        });
+        osRow.appendChild(copyBtn);
+        promptCard.appendChild(osRow);
+        promptCard.appendChild(pre);
+        host.appendChild(promptCard);
+
         var box = el("div", "st-panel");
-        box.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft)";
+        box.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg)";
         box.appendChild(el("h3", null, zh ? "SlopTotal Agent Skill（命令行 / 无浏览器自动调用）" : "SlopTotal Agent Skill (CLI / Headless Control)"));
         box.appendChild(el("p", null, zh
-            ? "让 AI Agent 直接在终端通过 st_cli.py / HTTP API 完成状态检查、增量更新、文本检测与论文降 AI 改写；内含按需调用的 references/DEPLOY.md 部署子指引（常规运行不读取），未安装后端时可自动识别系统、拉取安装并写入环境变量。"
-            : "Let AI agents run status, incremental updates, detection, and de-AI polishing via st_cli.py / HTTP API without a browser. Includes an on-demand references/DEPLOY.md sub-guide (skipped during routine runs) to auto-detect OS, install the backend, and configure environment variables."));
+            ? "让 AI Agent 直接在终端通过 st_cli.py / HTTP API 完成状态检查、增量更新、文本检测与论文降 AI 改写；内含按需调用的 references/DEPLOY.md 部署子指引（常规运行不读取），支持 Windows PowerShell 与 Linux。"
+            : "Let AI agents run status, incremental updates, detection, and de-AI polishing via st_cli.py / HTTP API without a browser. Includes an on-demand references/DEPLOY.md sub-guide (skipped during routine runs) for both Windows PowerShell and Linux."));
 
         var row = el("div", "st-inline-row");
         row.style.cssText = "flex-wrap:wrap;gap:12px;margin:12px 0 6px";
@@ -182,7 +269,7 @@
         ul.style.cssText = "margin:8px 0 0 1.2em;font-size:13px";
         [
             zh ? "SKILL.md — 常规运行指令（status / update / analyze / polish）" : "SKILL.md — Routine operations (status / update / analyze / polish)",
-            zh ? "references/DEPLOY.md — 按需部署子指引（自动识别系统、拉包安装、写入 PATH）" : "references/DEPLOY.md — On-demand auto-deployment & env setup sub-guide",
+            zh ? "references/DEPLOY.md — 按需部署子指引（Windows PowerShell 自动展平 + curl.exe 续传 / Linux 免 sudo）" : "references/DEPLOY.md — On-demand auto-deployment (Windows PowerShell auto-flatten + curl.exe / Linux no-sudo)",
             zh ? "st_cli.py — 零依赖 Python CLI，可直接命令行或被 Agent 调用" : "st_cli.py — Zero-dependency Python CLI for terminal & agent automation",
             zh ? "AGENTS.md — 后端目录 Agent 入口说明" : "AGENTS.md — Backend folder agent entry guide"
         ].forEach(function (t) { ul.appendChild(el("li", null, t)); });
@@ -235,8 +322,16 @@
         });
         box.appendChild(ol);
         box.appendChild(muted(zh
-            ? "首选 Cloud Drive：国内直连最快、无需登录。下载完成后按下方第 3 步安装。"
-            : "Cloud Drive is the primary route: fastest from mainland China, no sign-in. Then follow step 3 below."));
+            ? "首选本站直链或 Cloud Drive：国内直连、无需登录。下载完成后按下方第 3 步安装。"
+            : "Direct link or Cloud Drive are the fastest routes with no sign-in. Then follow step 3 below."));
+        var aiRow = el("div", "st-inline-row");
+        aiRow.style.cssText = "flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center";
+        var aiBtn = el("button", "st-btn st-btn--secondary", zh ? "一键复制 Agent 部署指令（自动完成安装）" : "Copy 1-Click Agent Prompt (Auto-Install)");
+        aiBtn.type = "button";
+        aiBtn.addEventListener("click", function () { copyText(makeAgentPrompt(current, zh), aiBtn, zh); });
+        aiRow.appendChild(aiBtn);
+        aiRow.appendChild(muted(zh ? "粘贴给 Antigravity / Claude Code / Cursor 即可全自动完成" : "Paste into Antigravity / Claude Code / Cursor to automate everything"));
+        box.appendChild(aiRow);
         host.appendChild(box);
 
         required.forEach(function (p, i) { host.appendChild(packageCard(p, zh, i + 1)); });

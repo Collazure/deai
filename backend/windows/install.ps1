@@ -124,8 +124,13 @@ if (-not $SkipModel) {
         $ggufUrl = if ($env:GGUF_URL) { $env:GGUF_URL } else { "https://sloptotal.m3m3.net/static/downloads/sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf" }
         $sha = "eded4c3294a6c0cd341bb1caa10b76f6a9f6e8c7550e129d2d11555ad9886a7d"
         New-Item -ItemType Directory -Force -Path $ggufDir | Out-Null
-        Say "downloading GGUF from $ggufUrl (5.4 GB) ..."
-        Invoke-WebRequest -Uri $ggufUrl -OutFile $gguf
+        Say "downloading GGUF from $ggufUrl (5.4 GB, resumable) ..."
+        if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+            & curl.exe -fL -C - --retry 5 -o $gguf $ggufUrl
+            if ($LASTEXITCODE -ne 0) { throw "curl.exe download failed (exit $LASTEXITCODE)" }
+        } else {
+            Invoke-WebRequest -Uri $ggufUrl -OutFile $gguf
+        }
         $actual = (Get-FileHash $gguf -Algorithm SHA256).Hash.ToLower()
         if ($actual -ne $sha) { throw "SHA256 mismatch: $actual" }
         Say "SHA256 OK"

@@ -46,10 +46,12 @@ bash install.sh --download-model --engine-models --service
 $InstallDir = if ($env:SLOPTOTAL_HOME) { $env:SLOPTOTAL_HOME } else { "$env:USERPROFILE\sloptotal-gpu" }
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Set-Location $InstallDir
-Invoke-WebRequest -Uri "https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Windows-20261230.zip" -OutFile backend.zip
+curl.exe -fL "https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Windows-20261230.zip" -o backend.zip
 Expand-Archive -Path backend.zip -DestinationPath . -Force
-# Move extracted subfolder contents into $InstallDir if nested, then run:
-.\install.ps1 -DownloadModel
+$sub = Get-ChildItem -Directory -Filter "SlopTotal-Backend-Windows-*" | Select-Object -First 1
+if ($sub) { Copy-Item -Recurse -Force "$($sub.FullName)\*" .; Remove-Item -Recurse -Force $sub.FullName }
+Remove-Item -Force backend.zip
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -DownloadModel
 ```
 
 ## 4. Register Environment Variables & PATH

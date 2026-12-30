@@ -76,13 +76,20 @@ bash install.sh --engine-models --service</code></pre>
                 </ul>
             </article>
             <article class="st-panel docs-article" data-os="skills" hidden>
-                <h2>3. Install &amp; Use the Agent Skill</h2>
-                <p>Extract <code>sloptotal-backend-skill.zip</code> into your agent's skills directory (e.g. <code>~/.agents/skills/sloptotal-backend/</code> or <code>~/.gemini/config/skills/sloptotal-backend/</code>):</p>
+                <h2>3. Install &amp; Use the Agent Skill (Windows / Linux)</h2>
+                <ul>
+                    <li><strong>Option A (1-Click Prompt)</strong>: Copy the prompt above and paste it directly into your AI agent (Claude Code, Cursor, Antigravity, Codex, etc.). It will auto-detect your OS, download &amp; install the backend + <code>v8_1</code> GGUF model, configure <code>SLOPTOTAL_HOME</code> / <code>PATH</code>, and start <code>127.0.0.1:8090</code>.</li>
+                    <li><strong>Option B (Install Skill Package)</strong>: Extract <code>sloptotal-backend-skill.zip</code> into your agent's skills directory (e.g. <code>~/.agents/skills/sloptotal-backend/</code> or <code>%USERPROFILE%\.agents\skills\sloptotal-backend\</code>):</li>
+                </ul>
+                <h3>Windows (PowerShell)</h3>
+                <pre class="docs-code"><code>New-Item -ItemType Directory -Force "$env:USERPROFILE\.agents\skills" | Out-Null
+Expand-Archive -Path "$env:USERPROFILE\Downloads\sloptotal-backend-skill.zip" -DestinationPath "$env:USERPROFILE\.agents\skills" -Force</code></pre>
+                <h3>Linux / macOS</h3>
                 <pre class="docs-code"><code>mkdir -p ~/.agents/skills
-unzip sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pre>
+unzip -o ~/Downloads/sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pre>
                 <ul>
                     <li><strong>Routine runs</strong>: The agent reads only <code>SKILL.md</code> and calls <code>st_cli.py</code> or <code>127.0.0.1:8090</code> APIs directly.</li>
-                    <li><strong>First-time setup</strong>: If no backend is installed, the agent loads <code>references/DEPLOY.md</code> on demand to detect your OS, download &amp; install the backend from this server, and register <code>SLOPTOTAL_HOME</code> and <code>PATH</code>.</li>
+                    <li><strong>First-time setup</strong>: If no backend is installed, the agent loads <code>references/DEPLOY.md</code> on demand to install the backend from this server and register <code>SLOPTOTAL_HOME</code> and <code>PATH</code>.</li>
                 </ul>
             </article>
             <article class="st-panel docs-article" data-os="windows">
@@ -151,13 +158,20 @@ bash install.sh --engine-models --service</code></pre>
                 </ul>
             </article>
             <article class="st-panel docs-article" data-os="skills" hidden>
-                <h2>3. 安装与使用 Agent Skill</h2>
-                <p>将 <code>sloptotal-backend-skill.zip</code> 解压到 Agent 的 skills 目录（例如 <code>~/.agents/skills/sloptotal-backend/</code> 或 <code>~/.gemini/config/skills/sloptotal-backend/</code>）：</p>
+                <h2>3. 安装与使用 Agent Skill（Windows / Linux）</h2>
+                <ul>
+                    <li><strong>方式 A（一键 Prompt 甩给 Agent）</strong>：直接复制上方指令发给你的 AI Agent（如 Antigravity、Claude Code、Cursor、Codex 等），它会自动识别系统、拉取安装后端与 <code>v8_1</code> GGUF 模型、配置 <code>SLOPTOTAL_HOME</code> 与 <code>PATH</code> 并启动 <code>127.0.0.1:8090</code>。</li>
+                    <li><strong>方式 B（安装 Skill 包）</strong>：将 <code>sloptotal-backend-skill.zip</code> 解压到 Agent 的 skills 目录（例如 <code>%USERPROFILE%\.agents\skills\sloptotal-backend\</code> 或 <code>~/.agents/skills/sloptotal-backend/</code>）：</li>
+                </ul>
+                <h3>Windows（PowerShell）</h3>
+                <pre class="docs-code"><code>New-Item -ItemType Directory -Force "$env:USERPROFILE\.agents\skills" | Out-Null
+Expand-Archive -Path "$env:USERPROFILE\Downloads\sloptotal-backend-skill.zip" -DestinationPath "$env:USERPROFILE\.agents\skills" -Force</code></pre>
+                <h3>Linux / macOS</h3>
                 <pre class="docs-code"><code>mkdir -p ~/.agents/skills
-unzip sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pre>
+unzip -o ~/Downloads/sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pre>
                 <ul>
                     <li><strong>日常运行（轻量）</strong>：Agent 仅读取 <code>SKILL.md</code>，直接调用 <code>st_cli.py</code> 或本地 <code>127.0.0.1:8090</code> 接口执行检测、改写与更新，不读取部署文档。</li>
-                    <li><strong>首次按需部署</strong>：若本机尚未安装后端，Agent 会按需读取 <code>references/DEPLOY.md</code>，自动识别 Windows / Linux、从本站拉取安装包完成部署并配置 <code>SLOPTOTAL_HOME</code> 与 <code>PATH</code> 环境变量。</li>
+                    <li><strong>首次按需部署</strong>：若本机尚未安装后端，Agent 会按需读取 <code>references/DEPLOY.md</code>，自动从本站拉取安装包完成部署并配置 <code>SLOPTOTAL_HOME</code> 与 <code>PATH</code> 环境变量。</li>
                 </ul>
             </article>
             <article class="st-panel docs-article" data-os="windows">
@@ -173,7 +187,7 @@ unzip sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pre>
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/download.js?v=20261230a"></script>
+<script src="/static/js/download.js?v=20261230b"></script>
 <script>
 (function () {
     function syncDocLang() {
