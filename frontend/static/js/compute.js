@@ -546,12 +546,82 @@
 
         var chkUpdBtn = document.getElementById("compute-check-update-btn");
         var appUpdBtn = document.getElementById("compute-apply-update-btn");
+        var agUpdBtn = document.getElementById("compute-agent-update-btn");
         var updSt = document.getElementById("compute-update-status");
+
+        function makeAgentUpdatePrompt(lang) {
+            if (lang === "zh") {
+                return [
+                    "请帮我把本机的 SlopTotal 后端与改写模型一键更新到最新版（Windows / Linux 通用）：",
+                    "1. 先定位本机后端目录（环境变量 SLOPTOTAL_HOME，或查找 gpu_launcher.py / update.py 所在目录）。",
+                    "2. 拉取最新增量更新（强制指向新域名）：",
+                    "   - Linux: SLOPTOTAL_UPDATE_URL=https://sloptotal.m3m3.net/static/backend-update/manifest.json python3 update.py --yes",
+                    "   - Windows (PowerShell): $env:SLOPTOTAL_UPDATE_URL=\"https://sloptotal.m3m3.net/static/backend-update/manifest.json\"; python update.py --yes",
+                    "3. 检查 ollama list 是否已有 sloptotal-deai-v8；若没有，则下载新版 Gemma-2-9B 模型（5.4 GB，支持断点续传）到 models_gguf/：",
+                    "   https://sloptotal.m3m3.net/static/downloads/sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf （SHA256: eded4c3294a6c0cd341bb1caa10b76f6a9f6e8c7550e129d2d11555ad9886a7d）",
+                    "   然后把根目录最新 Modelfile 复制到 models_gguf/，执行 ollama create sloptotal-deai-v8 -f Modelfile，并在 launcher.env / 用户环境变量中设置 POLISH_MODEL=sloptotal-deai-v8。",
+                    "4. 重启本地守护端（127.0.0.1:8090），运行 python st_cli.py status 确认 launcher=online 且 polish_model=sloptotal-deai-v8。"
+                ].join("\n");
+            }
+            return [
+                "Please update my local SlopTotal GPU backend and rewrite model to the latest release (Windows / Linux):",
+                "1. Locate my backend directory (SLOPTOTAL_HOME or the folder containing gpu_launcher.py / update.py).",
+                "2. Pull the latest incremental update from the new domain:",
+                "   - Linux: SLOPTOTAL_UPDATE_URL=https://sloptotal.m3m3.net/static/backend-update/manifest.json python3 update.py --yes",
+                "   - Windows (PowerShell): $env:SLOPTOTAL_UPDATE_URL=\"https://sloptotal.m3m3.net/static/backend-update/manifest.json\"; python update.py --yes",
+                "3. Check `ollama list` for `sloptotal-deai-v8`; if missing, download the 5.4 GB Gemma-2-9B GGUF (resumable curl/curl.exe) into `models_gguf/`:",
+                "   https://sloptotal.m3m3.net/static/downloads/sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf (SHA256: eded4c3294a6c0cd341bb1caa10b76f6a9f6e8c7550e129d2d11555ad9886a7d)",
+                "   Copy the updated `Modelfile` into `models_gguf/`, run `ollama create sloptotal-deai-v8 -f Modelfile`, and set `POLISH_MODEL=sloptotal-deai-v8`.",
+                "4. Restart the launcher (127.0.0.1:8090) and verify via `python st_cli.py status` that launcher=online and polish_model=sloptotal-deai-v8."
+            ].join("\n");
+        }
+
+        if (agUpdBtn) {
+            agUpdBtn.addEventListener("click", function () {
+                var lang = (window.ST_I18N && window.ST_I18N.getLang()) || "en";
+                var text = makeAgentUpdatePrompt(lang);
+                var orig = agUpdBtn.textContent;
+                function done() {
+                    agUpdBtn.textContent = lang === "zh" ? "已复制 ✓" : "Copied ✓";
+                    if (updSt) {
+                        updSt.textContent = lang === "zh"
+                            ? "已复制 Agent 更新指令！直接粘贴给你的 AI Agent（支持升级代码 + 下载 v8 模型）。"
+                            : "Copied Agent update prompt! Paste it into your AI Agent (upgrades code + v8 model).";
+                    }
+                    setTimeout(function () { agUpdBtn.textContent = orig; }, 2000);
+                }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(done, fallbackCopy);
+                } else {
+                    fallbackCopy();
+                }
+                function fallbackCopy() {
+                    var ta = document.createElement("textarea");
+                    ta.value = text;
+                    ta.style.cssText = "position:fixed;left:-9999px;top:0";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try { document.execCommand("copy"); } catch (e) {}
+                    document.body.removeChild(ta);
+                    done();
+                }
+            });
+        }
+
+        function v8Hint(lang) {
+            if (localLauncherState && localLauncherState.polish_model && localLauncherState.polish_model.indexOf("v8") === -1) {
+                return lang === "zh"
+                    ? " · 提示：新版 v8 模型已发布，可点击「复制 Agent 一键更新指令」自动升级模型"
+                    : " · Tip: new v8 model available via Copy Agent Update Prompt";
+            }
+            return "";
+        }
+
         if (chkUpdBtn) {
             chkUpdBtn.addEventListener("click", function () {
                 var lang = (window.ST_I18N && window.ST_I18N.getLang()) || "en";
                 if (!isLocalOnline()) {
-                    if (updSt) updSt.textContent = lang === "zh" ? "本机后端未连接。" : "Local backend is offline.";
+                    if (updSt) updSt.textContent = lang === "zh" ? "本机后端未连接（可直接点右侧复制 Agent 更新指令）。" : "Local backend is offline (you can still copy the Agent Update Prompt).";
                     return;
                 }
                 chkUpdBtn.disabled = true;
@@ -562,13 +632,14 @@
                     .then(function (d) {
                         if (!d || !d.ok) throw new Error((d && d.error) || "Check failed");
                         if (d.up_to_date) {
-                            if (updSt) updSt.textContent = (lang === "zh" ? "已是最新版本：" : "Already up to date: ") + d.remote_version;
+                            if (updSt) updSt.textContent = (lang === "zh" ? "已是最新版本：" : "Already up to date: ") + d.remote_version + v8Hint(lang);
                         } else {
                             var summary = "+" + d.add_count + " / ~" + d.update_count + " / -" + d.delete_count;
                             if (updSt) {
                                 updSt.textContent = (lang === "zh" ? "发现新版本 " : "Update available: ")
                                     + d.current_version + " → " + d.remote_version + " (" + summary + ")"
-                                    + (d.notes ? " · " + d.notes : "");
+                                    + (d.notes ? " · " + d.notes : "")
+                                    + v8Hint(lang);
                             }
                             if (appUpdBtn) appUpdBtn.hidden = false;
                         }
@@ -596,7 +667,8 @@
                                 + d.remote_version
                                 + (d.restart_required
                                     ? (lang === "zh" ? "（守护端正在自动重启…）" : " (launcher restarting…)")
-                                    : "");
+                                    : "")
+                                + v8Hint(lang);
                         }
                         appUpdBtn.hidden = true;
                         setTimeout(function () { probeStatus(); }, d.restart_required ? 1800 : 400);

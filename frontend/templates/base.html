@@ -15,6 +15,17 @@
     <link rel="stylesheet" href="/static/css/tokens.css">
     <link rel="stylesheet" href="/static/css/system.css">
     <link rel="stylesheet" href="/static/css/app.css">
+    <style>
+        .st-root, main, .measure, .docs-layout, .docs-content, .docs-lang, .docs-article, .st-panel { min-width: 0; max-width: 100%; box-sizing: border-box; }
+        .docs-code { max-width: 100%; overflow-x: auto; box-sizing: border-box; }
+        .docs-table { display: block; max-width: 100%; overflow-x: auto; }
+        .st-btn { max-width: 100%; white-space: normal; text-align: center; }
+        @media (max-width: 768px) {
+            .st-header__inner { flex-wrap: wrap; gap: 8px; max-width: 100%; }
+            .st-header__nav { flex-wrap: wrap; max-width: 100%; overflow-x: auto; gap: 6px; }
+            .docs-layout { grid-template-columns: minmax(0, 1fr); }
+        }
+    </style>
 </head>
 <body class="st-root">
     <header class="st-header">
@@ -97,6 +108,7 @@
                     <div class="st-inline-row" style="gap:6px">
                         <button type="button" id="compute-check-update-btn" class="st-btn st-btn--secondary" style="padding:4px 10px;font-size:12.5px;min-height:auto" data-i18n="compute.check_update">Check Updates</button>
                         <button type="button" id="compute-apply-update-btn" class="st-btn st-btn--primary" hidden style="padding:4px 10px;font-size:12.5px;min-height:auto" data-i18n="compute.apply_update">Update Now</button>
+                        <button type="button" id="compute-agent-update-btn" class="st-btn st-btn--ghost" style="padding:4px 10px;font-size:12.5px;min-height:auto" data-i18n="compute.agent_update">Copy Agent Update Prompt</button>
                     </div>
                 </div>
                 <p class="st-dialog__status" id="compute-update-status" style="margin:6px 0 0"></p>
@@ -199,8 +211,8 @@
         </div>
     </dialog>
 
-    <script src="/static/js/compute.js?v=20261211a"></script>
-    <script src="/static/js/i18n.js?v=20261211h"></script>
+    <script src="/static/js/compute.js?v=20261230a"></script>
+    <script src="/static/js/i18n.js?v=20261230a"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>
