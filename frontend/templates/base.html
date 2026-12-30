@@ -16,14 +16,15 @@
     <link rel="stylesheet" href="/static/css/system.css">
     <link rel="stylesheet" href="/static/css/app.css">
     <style>
-        .st-root, main, .measure, .docs-layout, .docs-content, .docs-lang, .docs-article, .st-panel { min-width: 0; max-width: 100%; box-sizing: border-box; }
+        .st-root, main, .measure, .docs-layout, .docs-layout > *, .docs-content, .docs-lang, .docs-article, .st-panel, .docs-code-wrap { min-width: 0; max-width: 100%; box-sizing: border-box; }
         .docs-code { max-width: 100%; overflow-x: auto; box-sizing: border-box; }
         .docs-table { display: block; max-width: 100%; overflow-x: auto; }
         .st-btn { max-width: 100%; white-space: normal; text-align: center; }
         @media (max-width: 768px) {
+            .st-header { position: static; }
             .st-header__inner { flex-wrap: wrap; gap: 8px; max-width: 100%; }
             .st-header__nav { flex-wrap: wrap; max-width: 100%; overflow-x: auto; gap: 6px; }
-            .docs-layout { grid-template-columns: minmax(0, 1fr); }
+            .docs-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
         }
     </style>
 </head>

@@ -588,7 +588,10 @@
                             ? "已复制 Agent 更新指令！直接粘贴给你的 AI Agent（支持升级代码 + 下载 v8 模型）。"
                             : "Copied Agent update prompt! Paste it into your AI Agent (upgrades code + v8 model).";
                     }
-                    setTimeout(function () { agUpdBtn.textContent = orig; }, 2000);
+                    setTimeout(function () {
+                        var curLang = (window.ST_I18N && window.ST_I18N.getLang()) || "en";
+                        agUpdBtn.textContent = (window.ST_I18N && window.ST_I18N.t("compute.agent_update")) || (curLang === "zh" ? "复制 Agent 一键更新指令" : "Copy Agent Update Prompt");
+                    }, 2000);
                 }
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                     navigator.clipboard.writeText(text).then(done, fallbackCopy);
