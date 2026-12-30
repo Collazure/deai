@@ -91,30 +91,7 @@
                             <span data-i18n="polish_page.auto_recheck">Auto re-check score</span>
                         </label>
                     </div>
-                    <div class="polish-controls__toggles">
-                        <label class="st-check-row" title="Passes enable_thinking:false / thinking:disabled / /no_think to Qwen, GLM & DeepSeek APIs for faster, lower-AI rewrites">
-                            <input type="checkbox" id="polish-no-think" checked>
-                            <span data-i18n="polish_page.no_think">Disable Thinking (Qwen/GLM/DeepSeek)</span>
-                        </label>
-                        <label class="st-check-row" title="Generates 2 distinct faithful candidates in parallel per round and picks the lowest validated AI score">
-                            <input type="checkbox" id="polish-parallel" checked>
-                            <span data-i18n="polish_page.parallel">Parallel Best-of-2</span>
-                        </label>
-                        <label class="st-check-row" title="Uses ZH↔EN cross-lingual pivot paraphrasing in Round 2 for stubborn high-AI paragraphs">
-                            <input type="checkbox" id="polish-pivot" checked>
-                            <span data-i18n="polish_page.pivot">Pivot Back-Translation (R2)</span>
-                        </label>
-                        <label class="st-check-row" title="Client LLM API mode: breaks rigid intro-body-conclusion structure and allows natural hedging callbacks">
-                            <input type="checkbox" id="polish-restructure">
-                            <span data-i18n="polish_page.restructure">Break Rigid Structure (API)</span>
-                        </label>
-                        <label class="st-check-row" id="polish-cross-model-wrap" hidden title="Switches to a second saved LLM API from a different model family in Round 2 to break single-model fingerprints">
-                            <input type="checkbox" id="polish-cross-model">
-                            <span data-i18n="polish_page.cross_model">Cross-Model Assist (R2)</span>
-                        </label>
-                    </div>
                     <div class="polish-controls__actions">
-                        <button type="button" id="polish-slop-scan-btn" class="st-btn st-btn--secondary" data-i18n="polish_page.slop_scan">Quality &amp; AI Check</button>
                         <button type="button" id="polish-run-btn" class="st-btn st-btn--primary" data-i18n="polish_page.start">Start Polish</button>
                         <button type="button" id="polish-stop-btn" class="st-btn st-btn--secondary" disabled>Stop</button>
                     </div>
@@ -128,16 +105,14 @@
                 </div>
                 <textarea id="polish-output" class="polish-textarea" readonly placeholder="Polished text will appear here…" data-i18n-placeholder="polish_page.out_placeholder"></textarea>
                 <div class="st-inline-row" style="justify-content:flex-end;flex-wrap:wrap;gap:8px">
-                    <button type="button" id="polish-slop-recheck-btn" class="st-btn st-btn--ghost" disabled data-i18n="polish_page.slop_recheck">Check Result Fingerprints</button>
                     <button type="button" id="polish-copy-btn" class="st-btn st-btn--secondary" disabled data-i18n="polish.copy">Copy polished text</button>
                     <button type="button" id="polish-recheck-page-btn" class="st-btn st-btn--ghost" disabled data-i18n="polish_page.open_full_report">Open full 27-engine report →</button>
                 </div>
             </div>
         </div>
 
-        <div id="polish-slop-panel" class="st-card" hidden style="margin-top:16px;padding:14px 16px;font-size:13px;line-height:1.6"></div>
         <div id="polish-para-list" class="polish-para-list" hidden></div>
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/polish.js?v=20261230c"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/polish.js?v=20261230e"></script>{% endblock %}

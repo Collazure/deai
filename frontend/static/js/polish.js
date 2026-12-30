@@ -37,21 +37,24 @@
 
     var OPTS_KEY = "sloptotal:polish_opts_v1";
     function loadPolishOpts() {
-        var def = { noThink: true, parallel: true, pivot: true, restructure: false, autoScalpel: false, crossModel: false, register: "auto" };
+        var def = { noThink: true, parallel: true, pivot: false, restructure: false, autoScalpel: false, crossModel: false, register: "auto" };
         try {
             var raw = localStorage.getItem(OPTS_KEY);
-            if (raw) return Object.assign(def, JSON.parse(raw));
+            if (raw) {
+                var parsed = JSON.parse(raw);
+                if (parsed && typeof parsed.register === "string") def.register = parsed.register;
+            }
         } catch (e) {}
         return def;
     }
     function savePolishOpts() {
         var opts = {
-            noThink: noThinkChk ? !!noThinkChk.checked : true,
-            parallel: parallelChk ? !!parallelChk.checked : true,
-            pivot: pivotChk ? !!pivotChk.checked : true,
-            restructure: restructureChk ? !!restructureChk.checked : false,
-            autoScalpel: autoScalpelChk ? !!autoScalpelChk.checked : false,
-            crossModel: crossModelChk ? !!crossModelChk.checked : false,
+            noThink: true,
+            parallel: true,
+            pivot: false,
+            restructure: false,
+            autoScalpel: false,
+            crossModel: false,
             register: registerSel ? registerSel.value : "auto"
         };
         try { localStorage.setItem(OPTS_KEY, JSON.stringify(opts)); } catch (e) {}
@@ -59,12 +62,12 @@
     }
     function getPolishOpts() {
         return {
-            noThink: noThinkChk ? !!noThinkChk.checked : true,
-            parallel: parallelChk ? !!parallelChk.checked : true,
-            pivot: pivotChk ? !!pivotChk.checked : true,
-            restructure: restructureChk ? !!restructureChk.checked : false,
-            autoScalpel: autoScalpelChk ? !!autoScalpelChk.checked : false,
-            crossModel: crossModelChk ? !!crossModelChk.checked : false,
+            noThink: true,
+            parallel: true,
+            pivot: false,
+            restructure: false,
+            autoScalpel: false,
+            crossModel: false,
             register: registerSel ? registerSel.value : "auto"
         };
     }
@@ -2439,94 +2442,13 @@
         return Math.max(1, Math.min(3, n));
     }
     function getRuns() {
-        return clampCount(runsSel ? runsSel.value : 2, 2);
+        return 2;
     }
     function getRounds() {
-        return clampCount(roundsSel ? roundsSel.value : 2, 2);
+        return 2;
     }
-    (function initRunsRounds() {
-        var runs = 2, rounds = 2;
-        try {
-            runs = clampCount(localStorage.getItem(RUNS_KEY), 2);
-            rounds = clampCount(localStorage.getItem(ROUNDS_KEY), 2);
-        } catch (e) {}
-        if (runsSel) {
-            runsSel.value = String(runs);
-            runsSel.addEventListener("change", function () {
-                try { localStorage.setItem(RUNS_KEY, String(getRuns())); } catch (e) {}
-            });
-        }
-        if (roundsSel) {
-            roundsSel.value = String(rounds);
-            roundsSel.addEventListener("change", function () {
-                try { localStorage.setItem(ROUNDS_KEY, String(getRounds())); } catch (e) {}
-            });
-        }
-    })();
-
-    (function buildExtraControls() {
-        var zh = polishLang() === "zh";
-        var wrap = document.createElement("div");
-        wrap.className = "st-inline-row";
-        wrap.style.cssText = "flex-wrap:wrap;align-items:center;gap:12px;margin:8px 0 0;font-size:13px;color:var(--text-muted)";
-        function mkCheck(id, label) {
-            var l = document.createElement("label");
-            l.style.cssText = "display:inline-flex;align-items:center;gap:4px";
-            var box = document.createElement("input");
-            box.type = "checkbox";
-            box.id = id;
-            l.appendChild(box);
-            l.appendChild(document.createTextNode(label));
-            return { label: l, box: box };
-        }
-        function mkSelect(id, zhLabel, enLabel, dflt) {
-            var l = document.createElement("label");
-            l.style.cssText = "display:inline-flex;align-items:center;gap:4px";
-            l.appendChild(document.createTextNode(zh ? zhLabel : enLabel));
-            var sel = document.createElement("select");
-            sel.id = id;
-            sel.className = "st-select";
-            sel.style.cssText = "padding:4px 24px 4px 10px";
-            [1, 2, 3].forEach(function (n) {
-                var o = document.createElement("option");
-                o.value = String(n);
-                o.textContent = String(n);
-                if (n === dflt) o.selected = true;
-                sel.appendChild(o);
-            });
-            l.appendChild(sel);
-            return { label: l, sel: sel };
-        }
-        var runsCtl = mkSelect("polish-runs", "跑批次数", "Runs", 2);
-        var roundsCtl = mkSelect("polish-rounds", "每段轮数", "Rounds", 2);
-        runsSel = runsCtl.sel;
-        roundsSel = roundsCtl.sel;
-        (function initCounts() {
-            var r = 2, rr = 2;
-            try {
-                r = clampCount(localStorage.getItem("sloptotal:polish_runs"), 2);
-                rr = clampCount(localStorage.getItem("sloptotal:polish_rounds"), 2);
-            } catch (e) {}
-            runsSel.value = String(r);
-            roundsSel.value = String(rr);
-            runsSel.addEventListener("change", function () {
-                try { localStorage.setItem("sloptotal:polish_runs", String(getRuns())); } catch (e) {}
-            });
-            roundsSel.addEventListener("change", function () {
-                try { localStorage.setItem("sloptotal:polish_rounds", String(getRounds())); } catch (e) {}
-            });
-        })();
-        wrap.appendChild(runsCtl.label);
-        wrap.appendChild(roundsCtl.label);
-        var sentence = mkCheck("polish-sentence-level", zh ? "句级细改（更慢）" : "Sentence-level (slower)");
-        var surgery = mkCheck("polish-style-surgery", zh ? "文体手术" : "Style surgery");
-        wrap.appendChild(sentence.label);
-        wrap.appendChild(surgery.label);
-        var host = strengthLabel ? strengthLabel.parentNode : null;
-        if (host && host.parentNode) host.parentNode.insertBefore(wrap, host.nextSibling);
-        window.__sloptotalGetSentenceLevel = function () { return !!(sentence.box && sentence.box.checked); };
-        window.__sloptotalGetStyleSurgery = function () { return !!(surgery.box && surgery.box.checked); };
-    })();
+    window.__sloptotalGetSentenceLevel = function () { return false; };
+    window.__sloptotalGetStyleSurgery = function () { return false; };
     if (slopScanBtn) slopScanBtn.addEventListener("click", function () { renderSlopPanel("source"); });
     if (slopRecheckBtn) slopRecheckBtn.addEventListener("click", function () { renderSlopPanel("result"); });
     if (anchorsExtractBtn) {
