@@ -19,6 +19,7 @@
         .st-root, main, .measure, .docs-layout, .docs-layout > *, .docs-content, .docs-lang, .docs-article, .docs-article > *, .st-panel, .st-panel > *, .docs-code-wrap { min-width: 0; max-width: 100%; box-sizing: border-box; }
         .docs-code { width: 100%; max-width: 100%; overflow-x: auto; box-sizing: border-box; }
         .docs-table { display: block; width: 100%; max-width: 100%; overflow-x: auto; }
+        :not(pre) > code { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
         .st-btn { max-width: 100%; white-space: normal; text-align: center; }
         @media (max-width: 768px) {
             .st-header { position: static; height: auto; }
