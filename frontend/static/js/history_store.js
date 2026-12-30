@@ -4,6 +4,7 @@
     var PREFIX = "sloptotal:history:v1:";
     var MAX_ENTRIES = 80;
     var MAX_TEXT = 25000;
+    var pendingSaves = [];
 
     function getAuth() {
         return (window.ST_COMPUTE && window.ST_COMPUTE.getAuth && window.ST_COMPUTE.getAuth()) || { authenticated: false, user: null };
@@ -92,6 +93,27 @@
         return merged;
     }
 
+    function saveWhenAuthReady(entry) {
+        if (!entry || !entry.type) return;
+        if (isEnabled()) {
+            save(entry);
+            return;
+        }
+        var idx = entry.id ? pendingSaves.findIndex(function (x) { return x && x.id === entry.id; }) : -1;
+        if (idx >= 0) {
+            pendingSaves[idx] = Object.assign({}, pendingSaves[idx], entry);
+        } else {
+            pendingSaves.push(entry);
+            if (pendingSaves.length > 30) pendingSaves.shift();
+        }
+    }
+
+    function flushPending() {
+        if (!isEnabled() || !pendingSaves.length) return;
+        var items = pendingSaves.splice(0, pendingSaves.length);
+        items.forEach(function (entry) { save(entry); });
+    }
+
     function list(typeFilter) {
         var all = readAllRaw();
         if (!typeFilter || typeFilter === "all") return all;
@@ -123,21 +145,25 @@
     }
 
     function captureDetectReport() {
-        if (!isEnabled()) return;
         var p = location.pathname || "";
         if (!/^\/report\//.test(p)) return;
+        var qId = "";
+        try { qId = new URLSearchParams(location.search).get("id") || ""; } catch (e) {}
+        var reportId = qId || p.replace(/^\/report\//, "");
         var score = null;
         var verdict = "";
         var inputText = "";
-        var id = "detect:" + p;
+        var id = "detect:" + (reportId || p);
         try {
-            if (p === "/report/local") {
+            if (reportId) {
+                inputText = sessionStorage.getItem("sloptotal:fulltext:" + reportId) || "";
+            }
+            if (!inputText && p === "/report/local") {
                 var raw = sessionStorage.getItem("sloptotal:local_report");
                 if (raw) {
                     var rep = JSON.parse(raw);
                     if (rep && typeof rep.overall_score === "number") score = Math.round(rep.overall_score * 10) / 10;
                     if (rep && rep.text) inputText = rep.text;
-                    if (rep && rep.created_at) id = "detect:local:" + rep.created_at;
                 }
             }
         } catch (e) {}
@@ -155,50 +181,164 @@
             if (bodyEl) inputText = bodyEl.textContent.trim();
         }
         if (score == null && !inputText) return;
-        save({
+        saveWhenAuthReady({
             id: id,
             type: "detect",
             status: "completed",
             scoreAfter: score,
             inputText: inputText,
-            url: p,
+            url: p + (location.search || ""),
             meta: { verdict: verdict }
         });
     }
 
     function capturePlagiarismReport() {
-        if (!isEnabled()) return;
         var p = location.pathname || "";
         if (p !== "/plagiarism/report") return;
+        var qId = "";
+        try { qId = new URLSearchParams(location.search).get("id") || ""; } catch (e) {}
         try {
-            var raw = sessionStorage.getItem("sloptotal:plagiarism_result");
-            if (!raw) return;
-            var res = JSON.parse(raw);
-            if (!res) return;
-            var sim = typeof res.similarity === "number" ? Math.round(res.similarity * 10) / 10 : null;
-            var txt = res.text || res.input_text || "";
-            var id = "plag:" + (res.timestamp || (txt ? txt.slice(0, 40) : "latest"));
-            save({
-                id: id,
-                type: "plagiarism",
-                status: "completed",
-                similarity: sim,
-                inputText: txt,
-                url: "/plagiarism/report",
-                meta: { matched_count: (res.sources || []).length }
-            });
+            var raw = sessionStorage.getItem("sloptotal:plagiarism_report");
+            if (raw) {
+                var res = JSON.parse(raw);
+                if (res && res.data) {
+                    var rate = Number(res.data.overall_rate || 0);
+                    saveWhenAuthReady({
+                        id: "plag:" + (qId || "legacy"),
+                        type: "plagiarism",
+                        status: "completed",
+                        pct: 100,
+                        similarity: Math.round(rate * 10) / 10,
+                        inputText: res.rawText || "",
+                        url: p + (location.search || ""),
+                        meta: { matched_count: (res.data.sources || []).length }
+                    });
+                }
+            }
         } catch (e) {}
     }
 
+    function installFetchWrapper() {
+        if (typeof window.fetch !== "function" || window.__stHistoryFetchWrapped) return;
+        var origFetch = window.fetch;
+        window.__stHistoryFetchWrapped = true;
+        window.fetch = function (input, init) {
+            var urlStr = typeof input === "string" ? input : ((input && input.url) || "");
+            var reqBody = (init && typeof init.body === "string") ? init.body : "";
+            var p = origFetch.apply(this, arguments);
+            try {
+                var path = urlStr.split("?")[0];
+                if (/\/api\/plagiarism\/check\/start$/.test(path)) {
+                    p.then(function (resp) {
+                        if (!resp || !resp.ok) return;
+                        resp.clone().json().then(function (d) {
+                            if (!d || !d.job_id) return;
+                            var txt = "";
+                            try { txt = (JSON.parse(reqBody || "{}").text) || ""; } catch (e) {}
+                            saveWhenAuthReady({
+                                id: "plag:" + d.job_id,
+                                type: "plagiarism",
+                                status: "in_progress",
+                                pct: 5,
+                                inputText: txt,
+                                url: "/plagiarism/report?id=" + encodeURIComponent(d.job_id)
+                            });
+                        }).catch(function () {});
+                    }).catch(function () {});
+                } else if (/\/api\/plagiarism\/check\/progress$/.test(path)) {
+                    p.then(function (resp) {
+                        if (!resp || !resp.ok) return;
+                        var jid = "";
+                        try { jid = new URL(urlStr, location.origin).searchParams.get("id") || ""; } catch (e) {}
+                        if (!jid) return;
+                        resp.clone().json().then(function (d) {
+                            if (!d || d.status === "done") return;
+                            saveWhenAuthReady({
+                                id: "plag:" + jid,
+                                type: "plagiarism",
+                                status: d.status === "error" ? "failed" : "in_progress",
+                                pct: Number(d.pct || 0)
+                            });
+                        }).catch(function () {});
+                    }).catch(function () {});
+                } else if (/\/api\/plagiarism\/report$/.test(path)) {
+                    p.then(function (resp) {
+                        if (!resp || !resp.ok) return;
+                        var jid = "";
+                        try { jid = new URL(urlStr, location.origin).searchParams.get("id") || ""; } catch (e) {}
+                        resp.clone().json().then(function (d) {
+                            var rep = d && d.report;
+                            if (!rep || !rep.data) return;
+                            var rate = Number(rep.data.overall_rate || 0);
+                            var idKey = "plag:" + (jid || rep.job_id || Date.now());
+                            saveWhenAuthReady({
+                                id: idKey,
+                                type: "plagiarism",
+                                status: "completed",
+                                pct: 100,
+                                similarity: Math.round(rate * 10) / 10,
+                                inputText: rep.rawText || "",
+                                url: "/plagiarism/report" + (jid ? ("?id=" + encodeURIComponent(jid)) : ""),
+                                meta: { matched_count: (rep.data.sources || []).length }
+                            });
+                        }).catch(function () {});
+                    }).catch(function () {});
+                } else if (/\/api\/analyze$/.test(path)) {
+                    p.then(function (resp) {
+                        if (!resp || !resp.ok) return;
+                        resp.clone().json().then(function (d) {
+                            if (!d || !d.report_id) return;
+                            var txt = "";
+                            try { txt = (JSON.parse(reqBody || "{}").text) || sessionStorage.getItem("sloptotal:fulltext:" + d.report_id) || ""; } catch (e) {}
+                            if (typeof d.overall_score !== "number" && !txt) return;
+                            saveWhenAuthReady({
+                                id: "detect:" + d.report_id,
+                                type: "detect",
+                                status: "completed",
+                                scoreAfter: typeof d.overall_score === "number" ? Math.round(d.overall_score * 10) / 10 : null,
+                                inputText: txt,
+                                url: "/report/local?id=" + encodeURIComponent(d.report_id),
+                                meta: { verdict: d.band_label || d.band || "" }
+                            });
+                        }).catch(function () {});
+                    }).catch(function () {});
+                } else if (/\/api\/reports\/[^/]+$/.test(path)) {
+                    p.then(function (resp) {
+                        if (!resp || !resp.ok) return;
+                        resp.clone().json().then(function (d) {
+                            if (!d || !d.id) return;
+                            var txt = "";
+                            try { txt = sessionStorage.getItem("sloptotal:fulltext:" + d.id) || d.text_excerpt || ""; } catch (e) {}
+                            saveWhenAuthReady({
+                                id: "detect:" + d.id,
+                                type: "detect",
+                                status: "completed",
+                                scoreAfter: typeof d.overall_score === "number" ? Math.round(d.overall_score * 10) / 10 : null,
+                                inputText: txt,
+                                url: "/report/local?id=" + encodeURIComponent(d.id),
+                                meta: { verdict: d.band_label || d.band || "" }
+                            });
+                        }).catch(function () {});
+                    }).catch(function () {});
+                }
+            } catch (e) {}
+            return p;
+        };
+    }
+
     function runAutoCapture() {
+        flushPending();
         captureDetectReport();
         capturePlagiarismReport();
     }
+
+    installFetchWrapper();
 
     window.ST_HISTORY = {
         isEnabled: isEnabled,
         username: currentUsername,
         save: save,
+        saveWhenAuthReady: saveWhenAuthReady,
         list: list,
         get: get,
         remove: remove,
