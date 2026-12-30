@@ -12,7 +12,7 @@
     var OS_KEY = "sloptotal:download_os";
     var manifest = null;
     var current = null;
-    var promptOs = "windows";
+    var promptOs = "auto";
 
     var ROUTES = {
         direct:    { en: "Direct link", zh: "本站直链", cls: "st-btn--primary" },
@@ -185,30 +185,48 @@
         var isWin = os === "windows";
         var isLinux = os === "ubuntu";
         if (zh) {
-            var osLine = isWin
-                ? "当前系统：Windows 10/11（PowerShell）。下载 https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Windows-20261230.zip 解压并展平目录后运行 powershell -ExecutionPolicy Bypass -File .\\install.ps1 -DownloadModel（会自动用 curl.exe 断点续传下载 5.4 GB 的 sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf 并导入 Ollama 为 sloptotal-deai-v8），同时写入用户环境变量 SLOPTOTAL_HOME / SLOPTOTAL_LOCAL_URL / PATH。"
+            var skillCmd = isWin
+                ? "PowerShell：New-Item -ItemType Directory -Force \"$env:USERPROFILE\\.agents\\skills\" | Out-Null; curl.exe -fL https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip -o \"$env:TEMP\\sloptotal-skill.zip\"; Expand-Archive -Path \"$env:TEMP\\sloptotal-skill.zip\" -DestinationPath \"$env:USERPROFILE\\.agents\\skills\" -Force"
                 : isLinux
-                    ? "当前系统：Ubuntu / Linux。下载 https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Ubuntu-20261230.tar.gz 解压后运行 bash install.sh --download-model --engine-models --service（无需 sudo，自动下载 5.4 GB 的 v8_1 GGUF 并导入 Ollama 为 sloptotal-deai-v8），并写入 SLOPTOTAL_HOME / PATH。"
-                    : "请先自动检测当前操作系统（Windows / Linux）与 NVIDIA 显存，再按对应平台下载安装最新 20261230 后端与 5.4 GB 的 sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf，配置 SLOPTOTAL_HOME / PATH。";
+                    ? "Bash：mkdir -p ~/.agents/skills && curl -fL https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip -o /tmp/sloptotal-skill.zip && unzip -o /tmp/sloptotal-skill.zip -d ~/.agents/skills/"
+                    : "自动识别系统并安装 Skill：Windows 用 PowerShell（curl.exe + Expand-Archive 解压到 %USERPROFILE%\\.agents\\skills\\）；Linux 用 curl + unzip 解压到 ~/.agents/skills/，包地址：https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip";
+            var deployLine = isWin
+                ? "按 Windows 流程下载 https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Windows-20261230.zip，解压并展平目录后执行 powershell -ExecutionPolicy Bypass -File .\\install.ps1 -DownloadModel（自动断点续传下载 5.4 GB 的 sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf 并导入 Ollama 为 sloptotal-deai-v8），写入用户环境变量 SLOPTOTAL_HOME / SLOPTOTAL_LOCAL_URL / PATH 并启动 127.0.0.1:8090。"
+                : isLinux
+                    ? "按 Ubuntu/Linux 流程下载 https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Ubuntu-20261230.tar.gz，解压后运行 bash install.sh --download-model --engine-models --service（无需 sudo，自动下载 5.4 GB 的 v8_1 GGUF 并导入 Ollama 为 sloptotal-deai-v8），写入 SLOPTOTAL_HOME / PATH 并启动 127.0.0.1:8090。"
+                    : "根据操作系统与 NVIDIA 显存，按 references/DEPLOY.md 自动下载对应 20261230 后端包与 5.4 GB 的 sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf，导入 Ollama 为 sloptotal-deai-v8，配置 SLOPTOTAL_HOME / PATH 并启动 127.0.0.1:8090。";
             return [
-                "请帮我一键部署并连接 SlopTotal 本地 GPU 后端（无浏览器命令行模式）：",
-                "1. 先拉取并阅读官方 Agent Skill：https://sloptotal.m3m3.net/static/skills/SKILL.md（完整包：https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip ，首次部署请按需阅读包内 references/DEPLOY.md）。",
-                "2. " + osLine,
-                "3. 启动本地守护端（127.0.0.1:8090），运行 python st_cli.py status 确认 launcher=online、polish_model=sloptotal-deai-v8、version=2026.12.30.4。",
-                "4. 完成后告诉我部署目录与可用状态，随时等待我发文件进行检测（analyze）或降 AI 改写（polish）。"
+                "请帮我全自动完成 SlopTotal Skill 安装、本地 GPU 后端部署，并接管后续所有后端操作（全程无需打开浏览器）：",
+                "【第 1 步：下载并安装官方 Skill】",
+                skillCmd,
+                "【第 2 步：阅读 Skill 并自动部署后端】",
+                "先阅读刚安装的 sloptotal-backend/SKILL.md 与 sloptotal-backend/references/DEPLOY.md；" + deployLine,
+                "【第 3 步：自检确认就绪】",
+                "运行 python st_cli.py status（Linux 用 python3），确认 launcher=online、polish_model=sloptotal-deai-v8、version >= 2026.12.30.6。",
+                "【第 4 步：接管日常后端操作】",
+                "部署完成后向我汇报安装目录、显卡识别档位与服务状态。之后只要我发给你论文/文本或指令（如「检测 AI 分」「降 AI 改写」「更新后端」「释放显存」「查看状态」），请你直接按 SKILL.md 调用 st_cli.py 或 http://127.0.0.1:8090 接口替我执行并返回结果。"
             ].join("\n");
         }
-        var osLineEn = isWin
-            ? "OS: Windows 10/11 (PowerShell). Download https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Windows-20261230.zip, extract and flatten the folder, run powershell -ExecutionPolicy Bypass -File .\\install.ps1 -DownloadModel (uses curl.exe resumable download for the 5.4 GB sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf and registers sloptotal-deai-v8 in Ollama), and persist SLOPTOTAL_HOME / SLOPTOTAL_LOCAL_URL / PATH."
+        var skillCmdEn = isWin
+            ? "PowerShell: New-Item -ItemType Directory -Force \"$env:USERPROFILE\\.agents\\skills\" | Out-Null; curl.exe -fL https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip -o \"$env:TEMP\\sloptotal-skill.zip\"; Expand-Archive -Path \"$env:TEMP\\sloptotal-skill.zip\" -DestinationPath \"$env:USERPROFILE\\.agents\\skills\" -Force"
             : isLinux
-                ? "OS: Ubuntu / Linux. Download https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Ubuntu-20261230.tar.gz, extract it, run bash install.sh --download-model --engine-models --service (no sudo; fetches the 5.4 GB v8_1 GGUF and creates sloptotal-deai-v8 in Ollama), and add SLOPTOTAL_HOME / PATH."
-                : "Auto-detect my OS (Windows / Linux) and NVIDIA VRAM, then install the matching 20261230 backend package + 5.4 GB sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf and configure SLOPTOTAL_HOME / PATH.";
+                ? "Bash: mkdir -p ~/.agents/skills && curl -fL https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip -o /tmp/sloptotal-skill.zip && unzip -o /tmp/sloptotal-skill.zip -d ~/.agents/skills/"
+                : "Auto-detect OS and install the skill bundle from https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip into %USERPROFILE%\\.agents\\skills\\ (Windows PowerShell) or ~/.agents/skills/ (Linux/macOS).";
+        var deployLineEn = isWin
+            ? "Follow Windows setup: download https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Windows-20261230.zip, extract & flatten, run powershell -ExecutionPolicy Bypass -File .\\install.ps1 -DownloadModel (resumable curl.exe download of 5.4 GB sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf -> Ollama sloptotal-deai-v8), persist SLOPTOTAL_HOME / SLOPTOTAL_LOCAL_URL / PATH, and start 127.0.0.1:8090."
+            : isLinux
+                ? "Follow Ubuntu/Linux setup: download https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Ubuntu-20261230.tar.gz, extract, run bash install.sh --download-model --engine-models --service (no sudo; fetches 5.4 GB v8_1 GGUF -> Ollama sloptotal-deai-v8), configure SLOPTOTAL_HOME / PATH, and start 127.0.0.1:8090."
+                : "Detect OS & NVIDIA VRAM, then follow references/DEPLOY.md to download the matching 20261230 backend + 5.4 GB sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf, register sloptotal-deai-v8 in Ollama, set SLOPTOTAL_HOME / PATH, and start 127.0.0.1:8090.";
         return [
-            "Please set up and connect the SlopTotal Local GPU backend headlessly on my machine:",
-            "1. Fetch and read the official Agent Skill: https://sloptotal.m3m3.net/static/skills/SKILL.md (bundle: https://sloptotal.m3m3.net/static/skills/sloptotal-backend-skill.zip; read references/DEPLOY.md on demand for first-time setup).",
-            "2. " + osLineEn,
-            "3. Start the launcher (127.0.0.1:8090) and verify via `python st_cli.py status` that launcher=online, polish_model=sloptotal-deai-v8, version=2026.12.30.4.",
-            "4. Report the install folder and readiness so I can send files for `analyze` or `polish` right away."
+            "Please fully automate SlopTotal Skill installation, Local GPU backend deployment, and take over all future backend operations headlessly:",
+            "[Step 1: Download & Install the Official Skill]",
+            skillCmdEn,
+            "[Step 2: Read the Skill & Deploy the Backend]",
+            "Read the installed sloptotal-backend/SKILL.md and sloptotal-backend/references/DEPLOY.md; " + deployLineEn,
+            "[Step 3: Verify Readiness]",
+            "Run `python st_cli.py status` (`python3` on Linux) and confirm launcher=online, polish_model=sloptotal-deai-v8, and version >= 2026.12.30.6.",
+            "[Step 4: Operate Backend on My Behalf]",
+            "Report the install folder, GPU tier, and readiness. From then on, whenever I ask to detect AI scores, polish/de-AI files, update the backend, free VRAM, or check status, execute it directly via `st_cli.py` or `http://127.0.0.1:8090` per SKILL.md without needing a browser."
         ].join("\n");
     }
 
@@ -216,10 +234,10 @@
         var grid = el("div", "dl-grid-2");
         var promptCard = el("div", "st-panel");
         promptCard.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft);height:100%;display:flex;flex-direction:column;gap:8px";
-        promptCard.appendChild(el("h3", null, zh ? "一键甩给 AI Agent（复制 Prompt 自动安装与运行）" : "1-Click Agent Prompt (Copy & Paste to Auto-Install & Run)"));
+        promptCard.appendChild(el("h3", null, zh ? "全自动「轮椅级」Agent 提示词（复制粘贴即用）" : "1-Click Full-Auto Agent Prompt (Copy & Paste)"));
         promptCard.appendChild(el("p", null, zh
-            ? "把下方指令直接粘贴给任意本地 AI Agent（Antigravity / Claude Code / Cursor / Codex 等），Agent 会自动拉取 Skill、安装 20261230 后端与 5.4 GB v8_1 改写模型、写好环境变量并启动服务。"
-            : "Paste the prompt below into any local AI agent (Antigravity, Claude Code, Cursor, Codex, etc.). It will fetch the skill, install the 20261230 backend + 5.4 GB v8_1 model, configure PATH/env vars, and start the launcher."));
+            ? "1. 复制下方提示词发给任意本地 AI Agent（Antigravity / Claude Code / Cursor / Codex 等） → 2. Agent 自动下载安装 Skill 与后端 → 3. 之后直接把论文或「检测 / 降 AI / 更新」指令发给 Agent 即可全程代劳。"
+            : "1. Copy and paste this prompt to any local AI agent (Antigravity, Claude Code, Cursor, Codex) → 2. It downloads the skill and installs the backend → 3. Send files or commands directly to the agent to analyze, polish, or update."));
 
         var osRow = el("div", "st-inline-row");
         osRow.style.cssText = "flex-wrap:wrap;gap:8px;margin:4px 0";
@@ -228,11 +246,11 @@
         var code = el("code", null, makeAgentPrompt(promptOs, zh));
         pre.appendChild(code);
 
-        var copyBtn = el("button", "st-btn st-btn--primary st-btn--sm", zh ? "一键复制 Agent 指令" : "Copy Agent Prompt");
+        var copyBtn = el("button", "st-btn st-btn--primary st-btn--sm", zh ? "一键复制完整提示词" : "Copy Full Agent Prompt");
         copyBtn.type = "button";
         copyBtn.addEventListener("click", function () { copyText(makeAgentPrompt(promptOs, zh), copyBtn, zh); });
 
-        [["windows", "Windows"], ["ubuntu", "Ubuntu / Linux"], ["auto", zh ? "自动识别" : "Auto-detect"]].forEach(function (pair) {
+        [["auto", zh ? "自动识别" : "Auto-detect"], ["windows", "Windows"], ["ubuntu", "Ubuntu / Linux"]].forEach(function (pair) {
             var b = el("button", "st-btn st-btn--sm " + (promptOs === pair[0] ? "st-btn--primary" : "st-btn--secondary"), pair[1]);
             b.type = "button";
             b.addEventListener("click", function () {
