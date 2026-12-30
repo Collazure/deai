@@ -234,7 +234,7 @@
         var grid = el("div", "dl-grid-2");
         var promptCard = el("div", "st-panel");
         promptCard.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft);height:100%;display:flex;flex-direction:column;gap:8px";
-        promptCard.appendChild(el("h3", null, zh ? "全自动「轮椅级」Agent 提示词（复制粘贴即用）" : "1-Click Full-Auto Agent Prompt (Copy & Paste)"));
+        promptCard.appendChild(el("h3", null, zh ? "Agent 提示词" : "Agent Prompt"));
         promptCard.appendChild(el("p", null, zh
             ? "1. 复制下方提示词发给任意本地 AI Agent（Antigravity / Claude Code / Cursor / Codex 等） → 2. Agent 自动下载安装 Skill 与后端 → 3. 之后直接把论文或「检测 / 降 AI / 更新」指令发给 Agent 即可全程代劳。"
             : "1. Copy and paste this prompt to any local AI agent (Antigravity, Claude Code, Cursor, Codex) → 2. It downloads the skill and installs the backend → 3. Send files or commands directly to the agent to analyze, polish, or update."));
