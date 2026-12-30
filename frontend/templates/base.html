@@ -21,10 +21,10 @@
         .docs-table { display: block; max-width: 100%; overflow-x: auto; }
         .st-btn { max-width: 100%; white-space: normal; text-align: center; }
         @media (max-width: 768px) {
-            .st-header { position: static; }
-            .st-header__inner { flex-wrap: wrap; gap: 8px; max-width: 100%; }
+            .st-header { position: static; height: auto; }
+            .st-header__inner { height: auto !important; min-height: 56px; padding-block: 8px; flex-wrap: wrap; gap: 8px; max-width: 100%; }
             .st-header__nav { flex-wrap: wrap; max-width: 100%; overflow-x: auto; gap: 6px; }
-            .docs-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
+            .docs-layout { display: grid; grid-template-columns: minmax(0, 1fr) !important; }
         }
     </style>
 </head>
