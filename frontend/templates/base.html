@@ -16,7 +16,9 @@
     <link rel="stylesheet" href="/static/css/system.css">
     <link rel="stylesheet" href="/static/css/app.css">
     <style>
-        .st-root, main, .measure, .docs-layout, .docs-layout > *, .docs-content, .docs-lang, .docs-article, .docs-article > *, .st-panel, .st-panel > *, .docs-code-wrap { min-width: 0; max-width: 100%; box-sizing: border-box; }
+        .st-root, main { min-width: 0; max-width: 100%; box-sizing: border-box; }
+        .measure, .docs-layout { min-width: 0; box-sizing: border-box; }
+        .docs-layout > *, .docs-lang, .docs-article, .docs-article > *, .st-panel, .st-panel > *, .docs-code-wrap { min-width: 0; max-width: 100%; box-sizing: border-box; }
         .docs-code { width: 100%; max-width: 100%; overflow-x: auto; box-sizing: border-box; }
         .docs-table { display: block; width: 100%; max-width: 100%; overflow-x: auto; }
         :not(pre) > code { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
