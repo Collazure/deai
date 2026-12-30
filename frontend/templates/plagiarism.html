@@ -33,26 +33,32 @@
                 <textarea id="plag-ref-input" class="polish-textarea" style="min-height:110px;margin-top:8px" placeholder="Paste a reference paper or source text here for direct comparison…" data-i18n-placeholder="plag_page.ref_placeholder"></textarea>
             </details>
 
-            <div class="st-inline-row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px">
-                <div class="st-inline-row" style="flex-wrap:wrap;gap:12px;font-size:13px">
+            <div class="polish-controls">
+                <div class="polish-controls__row">
                     <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="csl" checked><span data-i18n="plag_page.src_csl">CSL Chinese Papers</span></label>
-                    <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="gov" checked><span data-i18n="plag_page.src_gov">Gov Reports</span></label>
+                    <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="cnki" checked><span data-i18n="plag_page.src_cnki">CNKI Journals</span></label>
                     <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="wiki" checked><span data-i18n="plag_page.src_wiki">Chinese Wiki</span></label>
-                    <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="arxiv" checked><span data-i18n="plag_page.src_arxiv">arXiv Papers</span></label>
+                    <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="arxiv" checked><span data-i18n="plag_page.src_arxiv">arXiv Papers + Metadata</span></label>
                     <label class="st-check-row"><input type="checkbox" class="plag-src-chk" value="patent" checked><span data-i18n="plag_page.src_patent">MNBVC Patents</span></label>
+                </div>
+                <div class="polish-controls__row">
                     <label class="st-check-row"><input type="checkbox" id="plag-online-chk" checked><span data-i18n="plag_page.src_online">Live Academic &amp; Encyclopedia (OpenAlex + Baike)</span></label>
                     <label class="st-check-row"><input type="checkbox" id="plag-cross-chk" checked><span data-i18n="plag_page.cross_lingual">Cross-lingual Check (ZH↔EN)</span></label>
-                    <label for="plag-min-chars" style="color:var(--text-muted)" data-i18n="plag_page.sensitivity">Sensitivity:</label>
-                    <select id="plag-min-chars" class="st-select" style="padding:4px 24px 4px 10px">
-                        <option value="10" data-i18n="plag_page.sens_strict">Strict (10 chars)</option>
-                        <option value="13" selected data-i18n="plag_page.sens_std">Standard (13 chars · CNKI)</option>
-                        <option value="20" data-i18n="plag_page.sens_relaxed">Relaxed (20 chars)</option>
-                    </select>
                 </div>
-                <button type="button" id="plag-run-btn" class="st-btn st-btn--primary" data-i18n="plag_page.start">Check Plagiarism</button>
+                <div class="polish-controls__row" style="justify-content:space-between">
+                    <span class="polish-field">
+                        <label for="plag-min-chars" data-i18n="plag_page.sensitivity">Sensitivity:</label>
+                        <select id="plag-min-chars" class="st-select" style="padding:4px 24px 4px 10px">
+                            <option value="10" data-i18n="plag_page.sens_strict">Strict (10 chars)</option>
+                            <option value="13" selected data-i18n="plag_page.sens_std">Standard (13 chars · CNKI)</option>
+                            <option value="20" data-i18n="plag_page.sens_relaxed">Relaxed (20 chars)</option>
+                        </select>
+                    </span>
+                    <button type="button" id="plag-run-btn" class="st-btn st-btn--primary" data-i18n="plag_page.start">Check Plagiarism</button>
+                </div>
             </div>
         </div>
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/plagiarism.js?v=20261211f"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/plagiarism.js?v=20261213a"></script>{% endblock %}

@@ -103,9 +103,9 @@
     }
     function strengthModeLabel(v) {
         var zh = polishLang() === "zh";
-        if (v <= 0.35) return zh ? "轻度" : "Safe";
-        if (v >= 0.70) return zh ? "重度" : "Strong";
-        return zh ? "中度" : "Balanced";
+        if (v <= 0.35) return zh ? "安全" : "Safe";
+        if (v >= 0.70) return zh ? "强力" : "Strong";
+        return zh ? "平衡" : "Balanced";
     }
     function strengthHint(v) {
         var zh = polishLang() === "zh";
@@ -2465,7 +2465,11 @@
     initStrength();
     refreshPerfStatus();
     setTimeout(refreshPerfStatus, 1600);
+    document.addEventListener("DOMContentLoaded", function () {
+        applyStrength(currentStrength, false);
+    });
     window.addEventListener("st:langchange", function () {
+        applyStrength(currentStrength, false);
         updateBackendLabels();
         renderQueueBar();
         if (window.__sloptotalRefreshProgressUI) window.__sloptotalRefreshProgressUI();

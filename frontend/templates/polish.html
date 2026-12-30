@@ -63,29 +63,35 @@
                         <button type="button" id="polish-anchors-clear" class="st-btn st-btn--secondary st-btn--sm" data-i18n="polish_page.anchors_clear">Clear</button>
                     </div>
                     <div class="polish-controls__row">
-                        <label data-i18n="polish_page.strength">Constraint strength:</label>
-                        <div class="polish-seg" id="polish-strength-presets">
-                            <button type="button" class="st-btn st-btn--ghost st-btn--sm" data-strength="0.2" data-i18n="polish_page.strength_safe">Safe</button>
-                            <button type="button" class="st-btn st-btn--ghost st-btn--sm" data-strength="0.55" data-i18n="polish_page.strength_balanced">Balanced</button>
-                            <button type="button" class="st-btn st-btn--ghost st-btn--sm" data-strength="0.85" data-i18n="polish_page.strength_strong">Strong</button>
-                        </div>
-                        <span id="polish-strength-label" style="font-size:12.5px"></span>
+                        <span class="polish-field">
+                            <label data-i18n="polish_page.strength">Constraint strength:</label>
+                            <div class="polish-seg" id="polish-strength-presets">
+                                <button type="button" class="st-btn st-btn--ghost st-btn--sm" data-strength="0.2" data-i18n="polish_page.strength_safe">Safe</button>
+                                <button type="button" class="st-btn st-btn--ghost st-btn--sm" data-strength="0.55" data-i18n="polish_page.strength_balanced">Balanced</button>
+                                <button type="button" class="st-btn st-btn--ghost st-btn--sm" data-strength="0.85" data-i18n="polish_page.strength_strong">Strong</button>
+                            </div>
+                        </span>
+                        <span id="polish-strength-label" class="polish-controls__hint"></span>
                     </div>
                     <div class="polish-controls__row">
-                        <label for="polish-threshold" data-i18n="polish_page.threshold">Flag threshold:</label>
-                        <select id="polish-threshold" class="st-select" style="padding:4px 24px 4px 10px">
-                            <option value="35">35</option>
-                            <option value="40" selected>40</option>
-                            <option value="50">50</option>
-                        </select>
-                        <label for="polish-register" data-i18n="polish_page.register">Style:</label>
-                        <select id="polish-register" class="st-select" style="padding:4px 24px 4px 10px">
-                            <option value="auto" selected data-i18n="polish_page.reg_auto">Auto</option>
-                            <option value="academic" data-i18n="polish_page.reg_academic">Academic</option>
-                            <option value="academic_ideology" data-i18n="polish_page.reg_ideology">Ideology &amp; Party History</option>
-                            <option value="academic_military" data-i18n="polish_page.reg_military">Military &amp; Defense</option>
-                            <option value="plain" data-i18n="polish_page.reg_plain">Plain Natural</option>
-                        </select>
+                        <span class="polish-field">
+                            <label for="polish-threshold" data-i18n="polish_page.threshold">Flag threshold:</label>
+                            <select id="polish-threshold" class="st-select" style="padding:4px 24px 4px 10px">
+                                <option value="35">35</option>
+                                <option value="40" selected>40</option>
+                                <option value="50">50</option>
+                            </select>
+                        </span>
+                        <span class="polish-field">
+                            <label for="polish-register" data-i18n="polish_page.register">Style:</label>
+                            <select id="polish-register" class="st-select" style="padding:4px 24px 4px 10px">
+                                <option value="auto" selected data-i18n="polish_page.reg_auto">Auto</option>
+                                <option value="academic" data-i18n="polish_page.reg_academic">Academic</option>
+                                <option value="academic_ideology" data-i18n="polish_page.reg_ideology">Ideology &amp; Party History</option>
+                                <option value="academic_military" data-i18n="polish_page.reg_military">Military &amp; Defense</option>
+                                <option value="plain" data-i18n="polish_page.reg_plain">Plain Natural</option>
+                            </select>
+                        </span>
                         <label class="st-check-row" style="font-size:13px">
                             <input type="checkbox" id="polish-auto-recheck" checked>
                             <span data-i18n="polish_page.auto_recheck">Auto re-check score</span>
@@ -115,4 +121,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/polish.js?v=20261230e"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/polish.js?v=20261230f"></script>{% endblock %}
