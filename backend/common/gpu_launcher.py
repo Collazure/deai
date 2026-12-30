@@ -86,7 +86,7 @@ POLISH_CONFIG_URL = os.getenv(
     "https://sloptotal.m3m3.net/static/backend-config/polish_config.json",
 ).strip()
 POLISH_CONFIG_CACHE = WORK_DIR / ".sloptotal_polish_config.json"
-BACKEND_VERSION_FALLBACK = "2026.12.30.5"
+BACKEND_VERSION_FALLBACK = "2026.12.30.6"
 _polish_cfg_cache: dict = {}
 _polish_cfg_fetched_at: float = 0.0
 _OLLAMA_MODELS_CACHE: dict[str, Any] = {"models": set(), "fetched_at": 0.0}
@@ -166,12 +166,32 @@ def _watch_client_disconnect(sock, done: threading.Event) -> None:
             _polish_cancel.set()
         return
 
-def _report_polish(phase: str, percent: int, completed: int = 0, total: int = 0,
+def _report_polish(phase: str, percent: float, completed: int = 0, total: int = 0,
                    detail: dict | None = None) -> None:
-    _polish_progress.update(phase=phase, percent=max(0, min(99, percent)),
-                            completed=completed, total=total, updated_at=time.time())
+    _polish_progress.update(
+        phase=phase,
+        percent=round(max(0.0, min(99.5, float(percent))), 1),
+        completed=completed,
+        total=total,
+        updated_at=time.time(),
+    )
     if detail is not None:
-        _polish_progress["detail"] = detail
+        cur = _polish_progress.get("detail")
+        if isinstance(cur, dict):
+            merged = dict(cur)
+            merged.update(detail)
+            _polish_progress["detail"] = merged
+        else:
+            _polish_progress["detail"] = dict(detail)
+
+
+def _report_polish_substep(**fields) -> None:
+    """Refresh updated_at and sub-step telemetry without altering overall phase/percent."""
+    cur = _polish_progress.get("detail")
+    merged = dict(cur) if isinstance(cur, dict) else {}
+    merged.update(fields)
+    _polish_progress["detail"] = merged
+    _polish_progress["updated_at"] = time.time()
 
 
 def _log_polish(message: str) -> None:
@@ -1584,6 +1604,7 @@ def _rewrite_chunk(
     total_attempts = max(1, int(profile["attempts"]))
     for attempt in range(total_attempts):
         temperature = profile["temp_base"] + profile["temp_step"] * attempt
+        _report_polish_substep(step="rewriting", attempt=attempt + 1, attempts=total_attempts)
         try:
             candidate = _direct_rewrite_ollama(
                 washed_chunk,
@@ -1598,6 +1619,7 @@ def _rewrite_chunk(
         candidate = _normalise_candidate_punct(candidate)
         if not _passes_chunk_check(chunk, candidate, profile):
             continue
+        _report_polish_substep(step="semantic_check", attempt=attempt + 1, attempts=total_attempts)
         if not _passes_semantic(chunk, candidate):
             continue
         if profile.get("style_surgery"):
@@ -1607,6 +1629,7 @@ def _rewrite_chunk(
         cand_penalty = _slop_penalty(candidate)
         if cand_penalty > orig_penalty + 0.6 and (best_text or attempt + 1 < total_attempts):
             continue  # Skip expensive 27-engine scoring if candidate added AI clichés
+        _report_polish_substep(step="scoring", attempt=attempt + 1, attempts=total_attempts)
         try:
             if in_context is not None:
                 score = _document_score(in_context(candidate))
@@ -1614,6 +1637,7 @@ def _rewrite_chunk(
                 score = float(_score_via_worker(candidate).get("overall_score", 100.0))
         except Exception:
             continue
+        _report_polish_substep(last_cand_score=round(score, 1))
         if base_score is not None and score >= base_score:
             continue  # makes the document worse in context
         eff = score + cand_penalty
@@ -1720,9 +1744,17 @@ def _polish_text(
     # so ignore the request flag until redraft is proven safe.
     eff_decon = False
 
-    _report_polish("Analyzing original text", 12)
+    model_name = _select_polish_model(gpu_info)
+    _report_polish(
+        "Analyzing original text",
+        4.0,
+        0,
+        0,
+        {"run": run_index, "runs": run_total, "model": model_name, "scorer": _score_backend, "step": "before_score"},
+    )
     before_score = _document_score(text)
     _log_polish(f"phase before_score={before_score:.1f} t={time.monotonic() - t0:.1f}s")
+    _report_polish_substep(before_score=round(before_score, 1), current_score=round(before_score, 1))
 
     parts = re.split(r"(\n+)", text)
 
@@ -1756,7 +1788,13 @@ def _polish_text(
                 except Exception:
                     pass
                 scanned += 1
-                _report_polish("Scanning paragraphs", 18 + int(17 * scanned / max(1, scan_total)), scanned, scan_total)
+                _report_polish(
+                    "Scanning paragraphs",
+                    6.0 + 14.0 * scanned / max(1, scan_total),
+                    scanned,
+                    scan_total,
+                    {"step": "scanning", "before_score": round(before_score, 1), "para_total": scan_total},
+                )
 
     _log_polish(
         f"phase scan scanned={scanned}/{scan_total} anchors={len(anchors)} "
@@ -1800,7 +1838,23 @@ def _polish_text(
         leading = part[: len(part) - len(part.lstrip())]
         trailing = part[len(part.rstrip()) :]
 
-        _report_polish("Rewriting paragraphs", 35 + int(50 * work_done / max(1, work_total)), work_done, work_total)
+        _report_polish(
+            "Rewriting paragraphs",
+            20.0 + 74.0 * work_done / max(1, work_total),
+            work_done,
+            work_total,
+            {
+                "run": run_index,
+                "runs": run_total,
+                "para_idx": work_done + 1,
+                "para_total": work_total,
+                "before_score": round(before_score, 1),
+                "current_score": round(doc_score, 1),
+                "rewritten_paragraphs": rewritten_paragraphs,
+                "model": model_name,
+                "scorer": _score_backend,
+            },
+        )
 
         # Sentence-sized chunks are far more reliable than asking a 7B model to
         # rewrite a whole 400-char paragraph in one shot.
@@ -1824,14 +1878,28 @@ def _polish_text(
             new_chunks: list[str] = []
             round_changed = False
             for chunk_idx, chunk in enumerate(chunks):
-                _polish_progress["detail"] = {
-                    "run": run_index,
-                    "runs": run_total,
-                    "round": _round + 1,
-                    "max_rounds": max_rounds,
-                    "chunk": chunk_idx + 1,
-                    "chunks": len(chunks),
-                }
+                frac = (work_done + (_round + chunk_idx / max(1, len(chunks))) / max(1, max_rounds)) / max(1, work_total)
+                _report_polish(
+                    "Rewriting paragraphs",
+                    20.0 + 74.0 * min(0.99, frac),
+                    work_done,
+                    work_total,
+                    {
+                        "run": run_index,
+                        "runs": run_total,
+                        "round": _round + 1,
+                        "max_rounds": max_rounds,
+                        "chunk": chunk_idx + 1,
+                        "chunks": len(chunks),
+                        "para_idx": work_done + 1,
+                        "para_total": work_total,
+                        "before_score": round(before_score, 1),
+                        "current_score": round(doc_score, 1),
+                        "rewritten_paragraphs": rewritten_paragraphs,
+                        "model": model_name,
+                        "scorer": _score_backend,
+                    },
+                )
                 def _in_context(cand, _done=list(new_chunks), _rest="".join(chunks[chunk_idx + 1 :])):
                     para = f"{leading}{label}{''.join(_done)}{cand}{_rest}{trailing}"
                     return "".join(doc_parts[:idx] + [para] + doc_parts[idx + 1 :])
@@ -1884,7 +1952,23 @@ def _polish_text(
             doc_score = best_doc
             rewritten_paragraphs += 1
         work_done += 1
-        _report_polish("Rewriting paragraphs", 35 + int(50 * work_done / max(1, work_total)), work_done, work_total)
+        _report_polish(
+            "Rewriting paragraphs",
+            20.0 + 74.0 * work_done / max(1, work_total),
+            work_done,
+            work_total,
+            {
+                "run": run_index,
+                "runs": run_total,
+                "para_idx": work_done + 1,
+                "para_total": work_total,
+                "before_score": round(before_score, 1),
+                "current_score": round(doc_score, 1),
+                "rewritten_paragraphs": rewritten_paragraphs,
+                "model": model_name,
+                "scorer": _score_backend,
+            },
+        )
 
     _log_polish(
         f"phase rewrite rewritten={rewritten_paragraphs}/{work_total} "
@@ -1893,7 +1977,13 @@ def _polish_text(
         f"t={time.monotonic() - t0:.1f}s"
     )
     polished_text = "".join(doc_parts)
-    _report_polish("Checking final result", 90, work_done, work_total)
+    _report_polish(
+        "Checking final result",
+        96.0,
+        work_done,
+        work_total,
+        {"step": "final", "current_score": round(doc_score, 1), "rewritten_paragraphs": rewritten_paragraphs},
+    )
     # doc_score is already the full-document score of polished_text.
     after_score: float | None = doc_score
     after_score_note = "cancelled" if _polish_cancel.is_set() else ""

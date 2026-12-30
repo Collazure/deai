@@ -33,11 +33,15 @@
         </div>
 
         <div id="polish-progress" class="st-prog" hidden>
-            <div class="st-prog__track"><div class="st-prog__bar" id="polish-progress-bar"></div></div>
-            <div class="st-prog__label">
-                <span id="polish-progress-msg">Starting…</span>
-                <span id="polish-progress-pct">0%</span>
+            <div class="st-prog__head">
+                <span id="polish-progress-msg" style="font-size:13.5px;font-weight:500">Starting…</span>
+                <div class="st-prog__head-right">
+                    <span id="polish-progress-clock" class="st-prog__clock"></span>
+                    <span id="polish-progress-pct" class="st-prog__pct">0%</span>
+                </div>
             </div>
+            <div class="st-prog__track"><div class="st-prog__bar" id="polish-progress-bar"></div></div>
+            <div id="polish-progress-subtask" class="st-prog__subtask" hidden></div>
         </div>
 
         <div class="polish-studio__grid">
@@ -136,4 +140,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/polish.js?v=20261230b"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/polish.js?v=20261230c"></script>{% endblock %}

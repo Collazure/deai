@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}History: SlopTotal{% endblock %}
+{% block content %}
+<div class="band home-band">
+    <section class="measure measure--wide home-hero">
+        <h1 class="display" data-i18n="history_page.title">Task History</h1>
+        <p class="home-hero__lead" data-i18n="history_page.lead">When signed in, Detect, Polish, and Plagiarism progress and results are saved locally on this device for your account.</p>
+    </section>
+
+    <div class="measure measure--wide polish-studio">
+        <div id="history-guest" class="st-panel" style="padding:22px 24px;border-radius:var(--radius-lg)" hidden>
+            <h2 style="margin:0 0 8px" data-i18n="history_page.guest_title">Sign in to save &amp; view your history</h2>
+            <p style="margin:0 0 14px;color:var(--text-muted)" data-i18n="history_page.guest_desc">History is stored per account on this browser so your Detect, Polish, and Plagiarism tasks stay private and resumable.</p>
+            <button type="button" id="history-signin-btn" class="st-btn st-btn--primary" data-i18n="history_page.signin_btn">Sign In / Register</button>
+        </div>
+
+        <div id="history-authed" hidden>
+            <div class="polish-studio__bar" style="margin-bottom:16px">
+                <div class="st-inline-row" style="flex-wrap:wrap;gap:8px" id="history-filters">
+                    <button type="button" class="st-btn st-btn--primary st-btn--sm" data-filter="all" data-i18n="history_page.filter_all">All</button>
+                    <button type="button" class="st-btn st-btn--secondary st-btn--sm" data-filter="detect" data-i18n="history_page.filter_detect">Detect</button>
+                    <button type="button" class="st-btn st-btn--secondary st-btn--sm" data-filter="polish" data-i18n="history_page.filter_polish">Polish</button>
+                    <button type="button" class="st-btn st-btn--secondary st-btn--sm" data-filter="plagiarism" data-i18n="history_page.filter_plag">Plagiarism</button>
+                </div>
+                <div class="st-inline-row" style="flex-wrap:wrap;gap:8px;flex:1;justify-content:flex-end">
+                    <input type="search" id="history-search" class="st-select" style="min-width:200px;max-width:280px;padding:5px 10px;background-image:none" placeholder="Search text or title…" data-i18n-placeholder="history_page.search_placeholder">
+                    <button type="button" id="history-export-btn" class="st-btn st-btn--secondary st-btn--sm" data-i18n="history_page.export">Export JSON</button>
+                    <button type="button" id="history-clear-btn" class="st-btn st-btn--secondary st-btn--sm" data-i18n="history_page.clear">Clear All</button>
+                </div>
+            </div>
+
+            <div id="history-empty" class="st-panel" style="padding:20px 22px;border-radius:var(--radius-lg)" hidden>
+                <p style="margin:0;color:var(--text-muted)" data-i18n="history_page.empty">No saved tasks yet for this account. Run Detect, Polish, or Plagiarism while signed in and your progress will appear here automatically.</p>
+            </div>
+
+            <div id="history-list" class="st-stack" style="gap:14px"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/history.js?v=20261230a"></script>{% endblock %}

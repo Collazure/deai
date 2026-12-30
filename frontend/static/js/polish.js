@@ -693,9 +693,12 @@
     var progBar = document.getElementById("polish-progress-bar");
     var progMsg = document.getElementById("polish-progress-msg");
     var progPct = document.getElementById("polish-progress-pct");
+    var progClock = document.getElementById("polish-progress-clock");
+    var progSubtask = document.getElementById("polish-progress-subtask");
     var noticeBox = document.getElementById("polish-notice");
     var noticeText = document.getElementById("polish-notice-text");
     var paraList = document.getElementById("polish-para-list");
+    var activePolishLive = null;
 
     function showNotice(msg) {
         if (!msg) { noticeBox.hidden = true; return; }
@@ -703,16 +706,56 @@
         noticeBox.hidden = false;
     }
 
-    function setProgress(pct, msg) {
+    function fmtClock(sec) {
+        var s = Math.max(0, Math.floor(sec));
+        var m = Math.floor(s / 60);
+        var r = s % 60;
+        return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r;
+    }
+
+    function renderProgressSubtasks(chips, dotState) {
+        if (!progSubtask) return;
+        progSubtask.textContent = "";
+        if (!chips || !chips.length) {
+            progSubtask.hidden = true;
+            return;
+        }
+        progSubtask.hidden = false;
+        chips.forEach(function (text, idx) {
+            if (!text) return;
+            var chip = document.createElement("span");
+            chip.className = "st-prog__chip";
+            if (idx === 0 && dotState) {
+                var dot = document.createElement("span");
+                dot.className = "st-prog__dot" + (dotState === "warn" ? " is-warn" : dotState === "err" ? " is-err" : "");
+                chip.appendChild(dot);
+            }
+            chip.appendChild(document.createTextNode(text));
+            progSubtask.appendChild(chip);
+        });
+    }
+
+    function setProgress(pct, msg, clockText, chips, dotState) {
         progWrap.hidden = false;
         progBar.classList.remove("is-indeterminate");
-        progBar.style.width = Math.max(4, Math.min(100, pct)) + "%";
+        var clamped = Math.max(2, Math.min(100, Number(pct) || 2));
+        progBar.style.width = clamped + "%";
         progMsg.textContent = msg;
-        progPct.textContent = Math.round(pct) + "%";
+        progPct.textContent = (clamped < 100 && clamped % 1 !== 0 ? clamped.toFixed(1) : Math.round(clamped)) + "%";
+        if (progClock) {
+            progClock.textContent = clockText || "";
+            progClock.hidden = !clockText;
+        }
+        if (chips !== undefined) {
+            renderProgressSubtasks(chips, dotState);
+        }
     }
 
     function hideProgress() {
         progWrap.hidden = true;
+        activePolishLive = null;
+        if (progClock) progClock.textContent = "";
+        if (progSubtask) { progSubtask.textContent = ""; progSubtask.hidden = true; }
     }
 
     function updateBackendLabels() {
@@ -887,6 +930,8 @@
     var perfStatusPending = false;
 
     function polishLang() {
+        var sel = document.getElementById("lang-select");
+        if (sel && (sel.value === "zh" || sel.value === "en")) return sel.value;
         return (window.ST_I18N && window.ST_I18N.getLang()) || "en";
     }
 
@@ -1689,21 +1734,31 @@
         if (!queueTicker && activePolishJob) {
             queueTicker = setInterval(renderQueueBar, 1000);
         }
-        var activeRem = 0;
+        var activeRem = null;
         if (activePolishJob) {
-            var elapsedSec = (Date.now() - activePolishJob.startedAt) / 1000;
-            activeRem = Math.max(3, Math.round(activePolishJob.estSec - elapsedSec));
+            if (activePolishLive && activePolishLive.etaSec != null && isFinite(activePolishLive.etaSec)) {
+                var sinceLive = Math.max(0, (Date.now() - activePolishLive.updatedAt) / 1000);
+                activeRem = Math.max(5, Math.round(activePolishLive.etaSec - sinceLive));
+            } else {
+                var elapsedSec = (Date.now() - activePolishJob.startedAt) / 1000;
+                var rawRem = activePolishJob.estSec - elapsedSec;
+                activeRem = rawRem > 5 ? Math.round(rawRem) : null;
+            }
         }
         var queuedSec = polishQueue.reduce(function (acc, j) { return acc + j.estSec; }, 0);
-        var totalEta = activeRem + queuedSec;
+        var etaLabel = activeRem != null
+            ? formatEta(activeRem, zh)
+            : (zh ? "正在根据实测速度估算…" : "Estimating from live pace…");
+        var totalEta = (activeRem != null ? activeRem : 0) + queuedSec;
         if (polishQueue.length > 0) {
             queueSummaryEl.textContent = zh
-                ? ("正在处理任务 #" + activePolishJob.id + "（预计剩余 " + formatEta(activeRem, true) + "）· 队列中还有 " + polishQueue.length + " 个任务 · 全部预计 " + formatEta(totalEta, true))
-                : ("Running #" + activePolishJob.id + " (" + formatEta(activeRem, false) + " left) · " + polishQueue.length + " queued · Total ETA " + formatEta(totalEta, false));
+                ? ("正在处理任务 #" + activePolishJob.id + "（" + (activeRem != null ? "预计剩余 " + etaLabel : etaLabel) + "）· 队列中还有 " + polishQueue.length + " 个任务 · 队列预计 " + formatEta(totalEta, true))
+                : ("Running #" + activePolishJob.id + " (" + (activeRem != null ? etaLabel + " left" : etaLabel) + ") · " + polishQueue.length + " queued · Queue ETA " + formatEta(totalEta, false));
         } else if (activePolishJob) {
+            var pctTag = (activePolishLive && activePolishLive.pct != null) ? (" · " + Math.round(activePolishLive.pct) + "%") : "";
             queueSummaryEl.textContent = zh
-                ? ("正在处理任务 #" + activePolishJob.id + "（" + activePolishJob.text.length + " 字）· 预计剩余 " + formatEta(activeRem, true))
-                : ("Running #" + activePolishJob.id + " (" + activePolishJob.text.length + " chars) · ETA " + formatEta(activeRem, false));
+                ? ("正在处理任务 #" + activePolishJob.id + "（" + activePolishJob.text.length + " 字" + pctTag + "）· " + (activeRem != null ? "预计剩余 " + etaLabel : etaLabel))
+                : ("Running #" + activePolishJob.id + " (" + activePolishJob.text.length + " chars" + pctTag + ") · " + (activeRem != null ? "ETA " + etaLabel : etaLabel));
         }
         if (queueClearBtn) queueClearBtn.hidden = !polishQueue.length;
         queueListEl.textContent = "";
@@ -1824,6 +1879,22 @@
 
         var threshold = job ? job.threshold : Number(thresholdSel.value || 40);
         var autoRecheck = job ? job.autoRecheck : !!autoRecheckChk.checked;
+        var historyId = "polish-" + Date.now() + "-" + (job ? job.id : "run");
+        var lastHistSaveAt = 0;
+        function savePolishHistory(patch, force) {
+            if (!window.ST_HISTORY || !window.ST_HISTORY.isEnabled()) return;
+            var now = Date.now();
+            if (!force && (now - lastHistSaveAt) < 10000) return;
+            lastHistSaveAt = now;
+            window.ST_HISTORY.save(Object.assign({
+                id: historyId,
+                type: "polish",
+                url: "/polish",
+                inputText: raw,
+                meta: { backend: pol.type, model: pol.model || (pol.api && pol.api.model_name) || "" }
+            }, patch));
+        }
+        savePolishHistory({ status: "in_progress", pct: 2 }, true);
 
         try {
             if (pol.type === "local") {
@@ -1847,6 +1918,89 @@
                     var localStarted = Date.now();
                     var lastPolishProgress = null;
                     var pollingProgress = false;
+                    var smoothedEtaSec = null;
+                    function renderLocalProgressUI() {
+                        var zh = polishLang() === "zh";
+                        var seconds = Math.floor((Date.now() - localStarted) / 1000);
+                        var progress = lastPolishProgress;
+                        if (!progress || !progress.active) {
+                            progWrap.hidden = false;
+                            progBar.classList.add("is-indeterminate");
+                            progMsg.textContent = zh ? "等待本机 GPU 后端启动…" : "Waiting for Local GPU backend…";
+                            progPct.textContent = "…";
+                            if (progClock) {
+                                progClock.textContent = (zh ? "已用 " : "Elapsed ") + fmtClock(seconds);
+                                progClock.hidden = false;
+                            }
+                            renderProgressSubtasks([zh ? "正在加载模型与检测进程" : "Loading model & detector worker"], "ok");
+                            return;
+                        }
+                        var pct = Math.max(2, Math.min(99.5, Number(progress.percent) || 2));
+                        var phases = {
+                            "Queued": zh ? "正在排队" : "Queued",
+                            "Starting detector": zh ? "正在启动检测引擎" : "Starting detector",
+                            "Analyzing original text": zh ? "正在检测原文基准分" : "Analyzing original text",
+                            "Scanning paragraphs": zh ? "正在逐段扫描" : "Scanning paragraphs",
+                            "Rewriting paragraphs": zh ? "正在逐段改写与复测" : "Rewriting paragraphs",
+                            "Checking final result": zh ? "正在复测全文" : "Checking final result"
+                        };
+                        var phase = phases[progress.phase] || progress.phase || (zh ? "正在处理" : "Processing");
+                        var count = progress.total ? " (" + progress.completed + "/" + progress.total + ")" : "";
+                        if (pct >= 8 && seconds >= 10) {
+                            var rawEta = seconds * (100 - pct) / pct;
+                            smoothedEtaSec = smoothedEtaSec == null ? rawEta : (smoothedEtaSec * 0.65 + rawEta * 0.35);
+                        }
+                        activePolishLive = { pct: pct, etaSec: smoothedEtaSec, updatedAt: Date.now() };
+                        var etaStr = smoothedEtaSec != null
+                            ? (zh ? (" · 预计剩余 " + formatEta(smoothedEtaSec, true)) : (" · ETA " + formatEta(smoothedEtaSec, false)))
+                            : (zh ? " · 正在估算剩余时间" : " · Estimating ETA");
+                        var clockText = (zh ? "已用 " : "Elapsed ") + fmtClock(seconds) + etaStr;
+
+                        var det = progress.detail || {};
+                        var stale = progress.updated_at ? Math.max(0, Date.now() / 1000 - Number(progress.updated_at)) : 0;
+                        var dotState = stale > 600 ? "err" : stale > 180 ? "warn" : "ok";
+                        var stepMap = {
+                            before_score: zh ? "正在计算原文 27 引擎基准分" : "Scoring original baseline (27 engines)",
+                            scanning: zh ? "正在逐段扫描高 AI 风险段落" : "Scanning paragraphs for AI risk",
+                            rewriting: zh
+                                ? ("正在改写候选 " + (det.attempt || 1) + "/" + (det.attempts || 1) + (det.model ? " · " + det.model : ""))
+                                : ("Rewriting cand " + (det.attempt || 1) + "/" + (det.attempts || 1) + (det.model ? " · " + det.model : "")),
+                            semantic_check: zh ? "正在校验语义保真与关键信息" : "Checking semantic & fact fidelity",
+                            scoring: zh
+                                ? ("正在复测候选分数（" + (det.scorer === "server" ? "服务器 CPU" : "27 引擎") + "）")
+                                : ("Scoring candidate (" + (det.scorer === "server" ? "Server CPU" : "27 engines") + ")"),
+                            final: zh ? "正在汇总最终全文检测分" : "Running final full-text check"
+                        };
+                        var chips = [];
+                        var subLabel = stepMap[det.step] || (stale > 600
+                            ? (zh ? "可能停滞，请检查本机状态" : "May be stalled; check local status")
+                            : stale > 180
+                                ? (zh ? "当前步骤耗时较长，仍在计算" : "Step taking longer; still computing")
+                                : (zh ? "本机 GPU 实时运行中" : "Local GPU running"));
+                        if (progress.updated_at) {
+                            subLabel += zh ? (" · " + Math.round(stale) + "s 前更新") : (" · " + Math.round(stale) + "s ago");
+                        }
+                        chips.push(subLabel);
+                        var posParts = [];
+                        if (det.para_total) posParts.push((zh ? "第 " : "Para ") + (det.para_idx || progress.completed || 1) + "/" + det.para_total + (zh ? " 段" : ""));
+                        if (det.run) posParts.push((zh ? "第 " : "Run ") + det.run + "/" + (det.runs || 1) + (zh ? " 批" : ""));
+                        if (det.round) posParts.push((zh ? "第 " : "Round ") + det.round + "/" + (det.max_rounds || 1) + (zh ? " 轮" : ""));
+                        if (det.chunk) posParts.push((zh ? "块 " : "Chunk ") + det.chunk + "/" + (det.chunks || 1));
+                        if (posParts.length) chips.push(posParts.join(" · "));
+                        if (det.before_score != null && det.current_score != null) {
+                            chips.push(zh
+                                ? ("全文 AI 分：" + det.before_score + " → " + det.current_score + (det.rewritten_paragraphs != null ? " · 已优化 " + det.rewritten_paragraphs + " 段" : ""))
+                                : ("Doc AI: " + det.before_score + " → " + det.current_score + (det.rewritten_paragraphs != null ? " · Improved " + det.rewritten_paragraphs : "")));
+                        }
+                        setProgress(pct, phase + count, clockText, chips, dotState);
+                        savePolishHistory({
+                            status: "in_progress",
+                            pct: pct,
+                            scoreBefore: det.before_score,
+                            scoreAfter: det.current_score
+                        }, false);
+                    }
+                    window.__sloptotalRefreshProgressUI = renderLocalProgressUI;
                     async function refreshLocalProgress() {
                         if (pollingProgress) return;
                         pollingProgress = true;
@@ -1858,40 +2012,10 @@
                         } finally {
                             pollingProgress = false;
                         }
-                        var zh = window.ST_I18N && window.ST_I18N.getLang() === "zh";
-                        var seconds = Math.floor((Date.now() - localStarted) / 1000);
-                        var progress = lastPolishProgress;
-                        if (!progress || !progress.active) {
-                            progBar.classList.add("is-indeterminate");
-                            progMsg.textContent = (zh ? "等待本机后端启动 · 已等待 " : "Waiting for local backend · elapsed ") + Math.floor(seconds / 60) + "m " + (seconds % 60) + "s";
-                            return;
-                        }
-                        var pct = Math.max(2, Math.min(99, Number(progress.percent) || 2));
-                        var phases = {
-                            "Queued": zh ? "正在排队" : "Queued",
-                            "Starting detector": zh ? "正在启动检测引擎" : "Starting detector",
-                            "Analyzing original text": zh ? "正在检测原文" : "Analyzing original text",
-                            "Scanning paragraphs": zh ? "正在逐段扫描" : "Scanning paragraphs",
-                            "Rewriting paragraphs": zh ? "正在逐段改写与复测" : "Rewriting paragraphs",
-                            "Checking final result": zh ? "正在复测全文" : "Checking final result"
-                        };
-                        var phase = phases[progress.phase] || progress.phase || (zh ? "正在处理" : "Processing");
-                        var count = progress.total ? " " + progress.completed + "/" + progress.total : "";
-                        var elapsed = (zh ? " · 已用 " : " · elapsed ") + Math.floor(seconds / 60) + "m " + (seconds % 60) + "s";
-                        var remaining = pct >= 20 && seconds > 10 ? Math.ceil(seconds * (100 - pct) / pct / 60) : null;
-                        var estimate = remaining === null ? "" : (zh ? " · 参考剩余约 " : " · estimated ~") + remaining + (zh ? " 分钟" : " min remaining");
-                        var stale = Math.max(0, Date.now() / 1000 - Number(progress.updated_at || 0));
-                        var caution = stale > 600 ? (zh ? " · 可能停滞，请检查本机状态" : " · may be stalled; check local status")
-                            : stale > 180 ? (zh ? " · 当前步骤耗时较长" : " · this step is taking longer than usual") : "";
-                        progBar.classList.remove("is-indeterminate");
-                        var det = progress.detail || {};
-                        var detText = "";
-                        if (det.run) { detText += (zh ? " · 第" : " · run ") + det.run + "/" + (det.runs || 1) + (zh ? " 批" : ""); }
-                        if (det.round) { detText += (zh ? " · 第" : " · round ") + det.round + "/" + (det.max_rounds || 1) + (zh ? " 轮" : ""); }
-                        if (det.chunk) { detText += (zh ? " · 块" : " · chunk ") + det.chunk + "/" + (det.chunks || 0); }
-                        setProgress(pct, phase + count + elapsed + estimate + caution + detText);
+                        renderLocalProgressUI();
                     }
-                    var localTimer = setInterval(refreshLocalProgress, 5000);
+                    var localTimer = setInterval(refreshLocalProgress, 1500);
+                    var localTicker = setInterval(renderLocalProgressUI, 1000);
                     refreshLocalProgress();
                     var resp;
                     var polishAbort = activePolishAbort || new AbortController();
@@ -1925,16 +2049,21 @@
                     } catch (err) {
                         if (activePolishCancelled) {
                             hideProgress();
+                            savePolishHistory({ status: "stopped" }, true);
                             showNotice(polishLang() === "zh" ? "已停止当前改写任务。" : "Polish task stopped.");
                             return;
                         }
                         if (err && err.name === "AbortError") {
-                            throw new Error("本机仍可能在后台计算。此次网页等待达到 45 分钟上限；请查看本机算力状态后再重试。 / Local request reached its 45-minute limit; check local GPU status before retrying.");
+                            throw new Error(polishLang() === "zh"
+                                ? "本机仍可能在后台计算。此次网页等待已达 90 分钟上限，请查看本机算力状态后再重试。"
+                                : "Local request reached its 90-minute timeout (local backend may still be running). Check Local GPU status before retrying.");
                         }
                         throw err;
                     } finally {
                         clearTimeout(polishTimeout);
                         clearInterval(localTimer);
+                        clearInterval(localTicker);
+                        window.__sloptotalRefreshProgressUI = null;
                         progBar.classList.remove("is-indeterminate");
                     }
                     var data = await resp.json();
@@ -1944,13 +2073,21 @@
                         : validateRewriteCandidate(raw, data.polished_text, parseAnchors());
                     if (!localValid.ok) {
                         outputEl.value = raw;
-                        setProgress(100, "Local GPU candidate blocked (" + localValid.reason + "); kept original text safely.");
-                        showNotice("已拦截本地 GPU 返回的异常/偏离原意内容（" + localValid.reason + "），安全保留原文。请更新本地节点的 /api/polish 或在算力配置中改用自定义 LLM API。");
+                        setProgress(100, polishLang() === "zh"
+                            ? ("已拦截本地 GPU 异常输出（" + localValid.reason + "），已安全保留原文。")
+                            : ("Local GPU candidate blocked (" + localValid.reason + "); kept original text safely."));
+                        showNotice(polishLang() === "zh"
+                            ? ("已拦截本地 GPU 返回的异常/偏离原意内容（" + localValid.reason + "），安全保留原文。请更新本地节点或在算力配置中改用自定义 LLM API。")
+                            : ("Blocked an abnormal/off-topic rewrite from Local GPU (" + localValid.reason + ") and kept your original text safely."));
                     } else {
-                        setProgress(100, "Completed on " + gpuName + " (" + gpuPlan.mode + " mode).");
+                        setProgress(100, polishLang() === "zh"
+                            ? ("已完成（" + gpuName + " · " + gpuPlan.mode + " 模式）")
+                            : ("Completed on " + gpuName + " (" + gpuPlan.mode + " mode)."), "", [], "ok");
                         outputEl.value = data.polished_text;
                         if (data.polished_text.trim() === raw.trim()) {
-                            showNotice("Local GPU returned unchanged text (all paragraphs were below threshold " + threshold + ", or rewrites did not beat the original score). Try lowering the threshold or updating the Local GPU node's /api/polish per agent-bridge.");
+                            showNotice(polishLang() === "zh"
+                                ? ("本地 GPU 返回了未修改文本（所有段落均低于阈值 " + threshold + "，或改写未进一步压低得分）。可尝试降低阈值。")
+                                : ("Local GPU returned unchanged text (all paragraphs were below threshold " + threshold + ", or rewrites did not beat the original score). Try lowering the threshold."));
                         }
                     }
                     if (data.before_score != null) {
@@ -1965,6 +2102,13 @@
                     fullReportBtn.disabled = false;
                     if (slopRecheckBtn) slopRecheckBtn.disabled = false;
                     renderSlopPanel("result");
+                    savePolishHistory({
+                        status: "completed",
+                        pct: 100,
+                        outputText: outputEl.value,
+                        scoreBefore: data.before_score,
+                        scoreAfter: localValid.ok ? data.after_score : data.before_score
+                    }, true);
                     if (localValid.ok && !activePolishCancelled) {
                         await runOneClickScalpelRefine(true);
                     }
@@ -2138,15 +2282,19 @@
                 afterPill.textContent = "After: " + afterScore + " (" + (afterScore <= beforeScore ? "" : "+") + delta + ")";
                 afterPill.hidden = false;
                 setProgress(100, "Done! Score changed from " + beforeScore + " → " + afterScore + ".");
+                savePolishHistory({ status: "completed", pct: 100, outputText: finalText, scoreBefore: beforeScore, scoreAfter: afterScore }, true);
             } else {
                 setProgress(100, "Polish completed.");
+                savePolishHistory({ status: "completed", pct: 100, outputText: finalText, scoreBefore: beforeScore }, true);
             }
             renderSlopPanel("result");
         } catch (err) {
             hideProgress();
             if (activePolishCancelled) {
+                savePolishHistory({ status: "stopped" }, true);
                 showNotice(polishLang() === "zh" ? "已停止当前改写任务。" : "Polish task stopped.");
             } else {
+                savePolishHistory({ status: "failed" }, true);
                 showNotice((err && err.message) || "Polish failed.");
             }
         } finally {
@@ -2174,6 +2322,28 @@
                 }
             }
             sessionStorage.removeItem("sloptotal:polish_draft");
+        }
+        var restoreRaw = sessionStorage.getItem("sloptotal:polish_restore");
+        if (restoreRaw) {
+            var rest = JSON.parse(restoreRaw);
+            if (rest) {
+                if (rest.inputText) inputEl.value = rest.inputText;
+                if (rest.outputText) {
+                    outputEl.value = rest.outputText;
+                    copyBtn.disabled = false;
+                    fullReportBtn.disabled = false;
+                    if (slopRecheckBtn) slopRecheckBtn.disabled = false;
+                }
+                if (rest.scoreBefore != null) {
+                    beforePill.textContent = "Before: " + rest.scoreBefore;
+                    beforePill.hidden = false;
+                }
+                if (rest.scoreAfter != null) {
+                    afterPill.textContent = "After: " + rest.scoreAfter;
+                    afterPill.hidden = false;
+                }
+            }
+            sessionStorage.removeItem("sloptotal:polish_restore");
         }
     } catch (e) {}
 
@@ -2373,5 +2543,10 @@
     initStrength();
     refreshPerfStatus();
     setTimeout(refreshPerfStatus, 1600);
+    window.addEventListener("st:langchange", function () {
+        updateBackendLabels();
+        renderQueueBar();
+        if (window.__sloptotalRefreshProgressUI) window.__sloptotalRefreshProgressUI();
+    });
     tryAutorunPolish();
 })();
