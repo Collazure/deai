@@ -55,6 +55,15 @@
         .st-prog__dot.is-warn { background: #d97706; }
         .st-prog__dot.is-err { background: #dc2626; animation: none; }
         @keyframes st-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.85); } }
+        .st-header__inner { max-width: min(1240px, 100%); gap: 12px; }
+        .st-header__logo, .st-logo { flex-shrink: 0; white-space: nowrap; }
+        .st-header__nav { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+        .st-header__nav::-webkit-scrollbar { display: none; }
+        .st-header__nav a, .st-header__nav button, .st-header__nav select { white-space: nowrap; flex-shrink: 0; }
+        @media (max-width: 1120px) {
+            .st-header__nav a { padding-inline: 8px; font-size: 13px; }
+            .st-pill-btn { padding-inline: 9px; font-size: 12.5px; }
+        }
         @media (max-width: 768px) {
             .st-header { position: static; height: auto; }
             .st-header__inner { height: auto !important; min-height: 56px; padding-block: 8px; flex-wrap: wrap; gap: 8px; max-width: 100%; }
@@ -253,7 +262,7 @@
 
     <script src="/static/js/compute.js?v=20261230a"></script>
     <script src="/static/js/history_store.js?v=20261230b"></script>
-    <script src="/static/js/i18n.js?v=20261230c"></script>
+    <script src="/static/js/i18n.js?v=20261230d"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>
