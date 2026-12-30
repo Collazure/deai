@@ -2,12 +2,12 @@
 {% block title %}Download: SlopTotal{% endblock %}
 {% block content %}
 <div class="band home-band">
-    <section class="measure home-hero">
+    <section class="measure measure--wide home-hero">
         <h1 class="display" data-i18n="download_page.title">Download the Local GPU Backend</h1>
         <p class="home-hero__lead" data-i18n="download_page.lead">Windows / Linux · NVIDIA ≥ 8 GB VRAM · Python 3.12 · Ollama</p>
     </section>
 
-    <div class="measure docs-content">
+    <div class="measure measure--wide docs-content">
         <!-- 1. OS picker + packages: rendered by download.js from /static/downloads/manifest.json (not in git) -->
         <article class="st-panel docs-article docs-article--featured" id="editions" data-manifest="/static/downloads/manifest.json">
             <h2 data-i18n="download_page.pick_title">1. Choose your system and version</h2>
@@ -25,10 +25,9 @@
                 <table class="docs-table">
                     <thead><tr><th>Route</th><th>Best for</th><th>Notes</th></tr></thead>
                     <tbody>
-                        <tr><td><strong>Cloud Drive (primary)</strong></td><td>everything: backend packages, rewrite model, Windows / Linux portable packages</td><td>fastest from mainland China, no sign-in; open the share and go into <code>windows/</code>, <code>ubuntu/</code> or <code>models/</code></td></tr>
+                        <tr><td><strong>Cloud Drive (primary)</strong></td><td>backend packages &amp; <code>v8_1</code> rewrite model</td><td>fastest from mainland China, no sign-in; open the share and go into <code>windows/</code>, <code>ubuntu/</code> or <code>models/</code></td></tr>
                         <tr><td><strong>Direct link</strong></td><td>backend packages &amp; <code>v8_1</code> GGUF model</td><td>one click, resumable HTTP</td></tr>
                         <tr><td><strong>Google Drive</strong></td><td>users outside mainland China</td><td>needs access to Google</td></tr>
-                        <tr><td><strong>Baidu Netdisk</strong></td><td>Windows portable package</td><td>8 volumes of 2 GB; the client is faster than the browser</td></tr>
                         <tr><td><strong>GitHub</strong></td><td>developers</td><td><code>git clone https://github.com/Collazure/deai.git</code></td></tr>
                     </tbody>
                 </table>
@@ -38,7 +37,7 @@
                 <h2>3. Install on Windows</h2>
                 <h3>Requirements</h3>
                 <ul>
-                    <li>Windows 10/11, NVIDIA GPU with ≥ 8 GB VRAM</li>
+                    <li>Windows 10/11, NVIDIA GPU with ≥ 8 GB VRAM (supports RTX 5060/5070 Laptop Blackwell <code>sm_120</code> via <code>torch 2.11.0+cu128</code>)</li>
                     <li>Python 3.12, Git and Ollama for Windows (install them first)</li>
                 </ul>
                 <h3>Install (with the two downloaded files in your Downloads folder)</h3>
@@ -107,10 +106,9 @@ unzip -o ~/Downloads/sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pr
                 <table class="docs-table">
                     <thead><tr><th>渠道</th><th>适合</th><th>说明</th></tr></thead>
                     <tbody>
-                        <tr><td><strong>Cloud Drive（首选）</strong></td><td>全部文件：后端安装包、改写模型、Windows / Linux 完整便携包</td><td>国内直连最快，无需登录；打开分享后进入 <code>windows/</code>、<code>ubuntu/</code> 或 <code>models/</code></td></tr>
+                        <tr><td><strong>Cloud Drive（首选）</strong></td><td>最新后端安装包与 <code>v8_1</code> 改写模型</td><td>国内直连最快，无需登录；打开分享后进入 <code>windows/</code>、<code>ubuntu/</code> 或 <code>models/</code></td></tr>
                         <tr><td><strong>本站直链</strong></td><td>后端安装包与 <code>v8_1</code> 改写模型（GGUF）</td><td>点击即下，支持断点续传</td></tr>
                         <tr><td><strong>Google Drive</strong></td><td>海外用户</td><td>需能访问 Google</td></tr>
-                        <tr><td><strong>百度网盘</strong></td><td>Windows 完整便携包</td><td>8 个 2 GB 分卷，客户端比网页快</td></tr>
                         <tr><td><strong>GitHub</strong></td><td>开发者</td><td><code>git clone https://github.com/Collazure/deai.git</code></td></tr>
                     </tbody>
                 </table>
@@ -120,7 +118,7 @@ unzip -o ~/Downloads/sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pr
                 <h2>3. Windows 安装</h2>
                 <h3>前提条件</h3>
                 <ul>
-                    <li>Windows 10/11，NVIDIA 显卡 ≥ 8 GB 显存</li>
+                    <li>Windows 10/11，NVIDIA 显卡 ≥ 8 GB 显存（已支持 RTX 5060/5070 Laptop 等 Blackwell <code>sm_120</code> 显卡，<code>torch 2.11.0+cu128</code>）</li>
                     <li>Python 3.12、Git、Windows 版 Ollama（需预先安装）</li>
                 </ul>
                 <h3>安装（把第 1、2 步下载的两个文件放在“下载”文件夹）</h3>
@@ -187,7 +185,7 @@ unzip -o ~/Downloads/sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pr
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/download.js?v=20261230b"></script>
+<script src="/static/js/download.js?v=20261230c"></script>
 <script>
 (function () {
     function syncDocLang() {

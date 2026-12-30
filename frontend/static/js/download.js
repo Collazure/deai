@@ -18,8 +18,7 @@
         direct:    { en: "Direct link", zh: "本站直链", cls: "st-btn--primary" },
         cloudreve: { en: "Cloud Drive", zh: "Cloud Drive", cls: "st-btn--primary" },
         gdrive:    { en: "Google Drive", zh: "Google Drive（需境外网络）", cls: "st-btn--secondary" },
-        baidu:     { en: "Baidu Netdisk", zh: "百度网盘", cls: "st-btn--secondary" },
-        github:    { en: "GitHub", zh: "GitHub", cls: "st-btn--ghost" }
+        github:    { en: "GitHub", zh: "GitHub", cls: "st-btn--secondary" }
     };
 
     function lang() {
@@ -100,21 +99,20 @@
             a.target = "_blank";
             a.rel = "noopener";
         }
-        var wrap = el("span", null);
-        wrap.style.cssText = "display:inline-flex;flex-direction:column;gap:2px";
+        var wrap = el("span", "dl-route-item");
         wrap.appendChild(a);
         var hint = [];
         if (src.code) hint.push((zh ? "提取码 " : "Code ") + src.code);
         if (src.path) hint.push((zh ? "进入 " : "open ") + src.path);
         var n = pick(src, "note", zh);
         if (n) hint.push(n);
-        if (hint.length) wrap.appendChild(muted(hint.join(" · ")));
+        if (hint.length) wrap.appendChild(el("span", "dl-route-hint", hint.join(" · ")));
         return wrap;
     }
 
     function packageCard(pkg, zh, step) {
         var card = el("div", "st-panel");
-        card.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);" +
+        card.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);height:100%;display:flex;flex-direction:column;gap:8px;" +
             (pkg.recommended ? "border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft);" : "");
 
         var head = el("div");
@@ -130,9 +128,10 @@
         var desc = pick(pkg, "desc", zh);
         if (desc) card.appendChild(el("p", null, desc));
 
-        var row = el("div", "st-inline-row");
-        row.style.cssText = "flex-wrap:wrap;gap:12px;align-items:flex-start;margin:10px 0";
-        (pkg.sources || []).forEach(function (s) { if (s && s.url) row.appendChild(sourceButton(s, zh)); });
+        var row = el("div", "dl-routes-row");
+        (pkg.sources || []).forEach(function (s) {
+            if (s && s.url && s.type !== "baidu") row.appendChild(sourceButton(s, zh));
+        });
         card.appendChild(row);
 
         var files = pkg.files || [];
@@ -214,26 +213,27 @@
     }
 
     function renderSkillsTab(host, zh) {
+        var grid = el("div", "dl-grid-2");
         var promptCard = el("div", "st-panel");
-        promptCard.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft)";
+        promptCard.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);border:1px solid var(--brand);box-shadow:0 0 0 4px var(--brand-soft);height:100%;display:flex;flex-direction:column;gap:8px";
         promptCard.appendChild(el("h3", null, zh ? "一键甩给 AI Agent（复制 Prompt 自动安装与运行）" : "1-Click Agent Prompt (Copy & Paste to Auto-Install & Run)"));
         promptCard.appendChild(el("p", null, zh
             ? "把下方指令直接粘贴给任意本地 AI Agent（Antigravity / Claude Code / Cursor / Codex 等），Agent 会自动拉取 Skill、安装 20261230 后端与 5.4 GB v8_1 改写模型、写好环境变量并启动服务。"
             : "Paste the prompt below into any local AI agent (Antigravity, Claude Code, Cursor, Codex, etc.). It will fetch the skill, install the 20261230 backend + 5.4 GB v8_1 model, configure PATH/env vars, and start the launcher."));
 
         var osRow = el("div", "st-inline-row");
-        osRow.style.cssText = "flex-wrap:wrap;gap:8px;margin:10px 0";
+        osRow.style.cssText = "flex-wrap:wrap;gap:8px;margin:4px 0";
         var pre = el("pre", "docs-code");
-        pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:8px 0 10px;max-width:100%;overflow-x:auto";
+        pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:4px 0 0;max-width:100%;overflow-x:auto;flex:1";
         var code = el("code", null, makeAgentPrompt(promptOs, zh));
         pre.appendChild(code);
 
-        var copyBtn = el("button", "st-btn st-btn--primary", zh ? "一键复制 Agent 指令" : "Copy Agent Prompt");
+        var copyBtn = el("button", "st-btn st-btn--primary st-btn--sm", zh ? "一键复制 Agent 指令" : "Copy Agent Prompt");
         copyBtn.type = "button";
         copyBtn.addEventListener("click", function () { copyText(makeAgentPrompt(promptOs, zh), copyBtn, zh); });
 
         [["windows", "Windows"], ["ubuntu", "Ubuntu / Linux"], ["auto", zh ? "自动识别" : "Auto-detect"]].forEach(function (pair) {
-            var b = el("button", "st-btn " + (promptOs === pair[0] ? "st-btn--primary" : "st-btn--ghost"), pair[1]);
+            var b = el("button", "st-btn st-btn--sm " + (promptOs === pair[0] ? "st-btn--primary" : "st-btn--secondary"), pair[1]);
             b.type = "button";
             b.addEventListener("click", function () {
                 promptOs = pair[0];
@@ -244,10 +244,10 @@
         osRow.appendChild(copyBtn);
         promptCard.appendChild(osRow);
         promptCard.appendChild(pre);
-        host.appendChild(promptCard);
+        grid.appendChild(promptCard);
 
         var box = el("div", "st-panel");
-        box.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg)";
+        box.style.cssText = "padding:16px 18px;border-radius:var(--radius-lg);height:100%;display:flex;flex-direction:column;gap:8px";
         box.appendChild(el("h3", null, zh ? "SlopTotal Agent Skill（命令行 / 无浏览器自动调用）" : "SlopTotal Agent Skill (CLI / Headless Control)"));
         box.appendChild(el("p", null, zh
             ? "让 AI Agent 直接在终端通过 st_cli.py / HTTP API 完成状态检查、增量更新、文本检测与论文降 AI 改写；内含按需调用的 references/DEPLOY.md 部署子指引（常规运行不读取），支持 Windows PowerShell 与 Linux。"
@@ -274,7 +274,8 @@
             zh ? "AGENTS.md — 后端目录 Agent 入口说明" : "AGENTS.md — Backend folder agent entry guide"
         ].forEach(function (t) { ul.appendChild(el("li", null, t)); });
         box.appendChild(ul);
-        host.appendChild(box);
+        grid.appendChild(box);
+        host.appendChild(grid);
     }
 
     function render() {
@@ -303,7 +304,7 @@
         }
         var lead = pick(ed, "lead", zh);
         if (lead) host.appendChild(el("p", null, lead));
-        var pkgs = ed.packages || [];
+        var pkgs = (ed.packages || []).filter(function (p) { return p && p.id !== "win-portable" && p.id !== "ubuntu-portable"; });
         var required = pkgs.filter(function (p) { return p.role === "required"; });
         var alts = pkgs.filter(function (p) { return p.role !== "required"; });
 
@@ -334,15 +335,15 @@
         box.appendChild(aiRow);
         host.appendChild(box);
 
-        required.forEach(function (p, i) { host.appendChild(packageCard(p, zh, i + 1)); });
+        var reqGrid = el("div", "dl-grid-2");
+        required.forEach(function (p, i) { reqGrid.appendChild(packageCard(p, zh, i + 1)); });
+        host.appendChild(reqGrid);
 
-        var altHead = el("h3", null, zh ? "其他选择（可选）" : "Alternatives (optional)");
-        altHead.style.marginTop = "8px";
-        host.appendChild(altHead);
         if (alts.length) {
+            var altHead = el("h3", null, zh ? "其他选择（可选）" : "Alternatives (optional)");
+            altHead.style.marginTop = "8px";
+            host.appendChild(altHead);
             alts.forEach(function (p) { host.appendChild(packageCard(p, zh)); });
-        } else {
-            host.appendChild(el("p", "docs-note", pick(ed, "alt_none", zh) || (zh ? "暂无。" : "None.")));
         }
         if (manifest.updated) host.appendChild(el("p", "docs-note", (zh ? "更新于 " : "Updated ") + manifest.updated));
     }

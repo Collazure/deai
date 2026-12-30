@@ -754,7 +754,7 @@
 
     async function fetchJsonWithRetry(url, opts, cfg) {
         var retries = (cfg && cfg.retries) || 3;
-        var timeoutMs = (cfg && cfg.timeoutMs) || 180000;
+        var timeoutMs = (cfg && cfg.timeoutMs) || 360000;
         var label = (cfg && cfg.label) || "request";
         var lastErr = null;
 
@@ -808,7 +808,7 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ text: text })
                 },
-                { retries: 3, timeoutMs: 240000, label: useFast ? "Fast Detection" : "Detection" }
+                { retries: 3, timeoutMs: 480000, label: useFast ? "Fast Detection" : "Detection" }
             );
         } catch (err) {
             // If Local GPU node hasn't synced /api/polish-score yet (HTTP 404/405), fall back cleanly to /api/analyze
@@ -826,7 +826,7 @@
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ text: text })
                     },
-                    { retries: 2, timeoutMs: 240000, label: "Server CPU Detection" }
+                    { retries: 2, timeoutMs: 480000, label: "Server CPU Detection" }
                 );
             }
             throw err;
@@ -850,10 +850,10 @@
         var name = String(st.gpu_name || "");
         if (!tier) {
             if (vram != null) {
-                tier = vram >= 16 ? "high" : (vram >= 8 ? "medium" : "low");
+                tier = vram >= 16 ? "high" : (vram >= 7.5 ? "medium" : "low");
             } else if (/4090|5090|3090|4080|5080|A100|H100|A6000|L40|7900\s*XT|4070\s*Ti\s*Super|5070\s*Ti/i.test(name)) {
                 tier = "high";
-            } else if (/4070|5070|4060|3080|3070|3060|6800|7800|7700|A4000|L4|T4/i.test(name)) {
+            } else if (/5070\s*Laptop|5060|4070|5070|4060|3080|3070|3060|6800|7800|7700|A4000|L4|T4/i.test(name)) {
                 tier = "medium";
             } else if (/3050|4050|2060|1660|1650|1060|MX|Intel|UHD|Iris|Radeon\s*Graphics/i.test(name)) {
                 tier = "low";
@@ -876,9 +876,9 @@
     // They drive a hint only; the user can still paste any length.
     var LENGTH_PLANS = {
         low: { maxChars: 3000, secPerChar: 0.20 },
-        medium: { maxChars: 6000, secPerChar: 0.085 },
-        high: { maxChars: 10000, secPerChar: 0.05 },
-        unknown: { maxChars: 6000, secPerChar: 0.09 }
+        medium: { maxChars: 12000, secPerChar: 0.085 },
+        high: { maxChars: 16000, secPerChar: 0.05 },
+        unknown: { maxChars: 8000, secPerChar: 0.09 }
     };
     var lengthHintEl = document.getElementById("polish-length-hint");
     var lengthCountEl = document.getElementById("polish-length-count");
@@ -1083,7 +1083,7 @@
                     data = await fetchJsonWithRetry(
                         endpoint,
                         { method: "POST", headers: headers, body: JSON.stringify(payload) },
-                        { retries: 2, timeoutMs: 120000, label: "LLM API (" + api.name + ")" }
+                        { retries: 2, timeoutMs: 300000, label: "LLM API (" + api.name + ")" }
                     );
                     resolvedEndpointCache[cleanBase] = endpoint;
                     return data;
@@ -1102,7 +1102,7 @@
                             data = await fetchJsonWithRetry(
                                 endpoint,
                                 { method: "POST", headers: headers, body: JSON.stringify(stdPayload) },
-                                { retries: 1, timeoutMs: 120000, label: "LLM API compat (" + api.name + ")" }
+                                { retries: 1, timeoutMs: 300000, label: "LLM API compat (" + api.name + ")" }
                             );
                             resolvedEndpointCache[cleanBase] = endpoint;
                             return data;
@@ -1124,7 +1124,7 @@
                                                 temperature: Math.min(0.85, temperature)
                                             })
                                         },
-                                        { retries: 1, timeoutMs: 120000, label: "LLM API minimal (" + api.name + ")" }
+                                        { retries: 1, timeoutMs: 300000, label: "LLM API minimal (" + api.name + ")" }
                                     );
                                     resolvedEndpointCache[cleanBase] = endpoint;
                                     return data;
@@ -1895,7 +1895,7 @@
                     refreshLocalProgress();
                     var resp;
                     var polishAbort = activePolishAbort || new AbortController();
-                    var polishTimeout = setTimeout(function () { polishAbort.abort(); }, 2700000);
+                    var polishTimeout = setTimeout(function () { polishAbort.abort(); }, 5400000);
                     try {
                         window.__sloptotalCancelUrl = pol.url + "/launcher/polish/cancel";
                         resp = await fetch(pol.url + "/api/polish", {

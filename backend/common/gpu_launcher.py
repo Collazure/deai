@@ -86,7 +86,7 @@ POLISH_CONFIG_URL = os.getenv(
     "https://sloptotal.m3m3.net/static/backend-config/polish_config.json",
 ).strip()
 POLISH_CONFIG_CACHE = WORK_DIR / ".sloptotal_polish_config.json"
-BACKEND_VERSION_FALLBACK = "2026.12.30.4"
+BACKEND_VERSION_FALLBACK = "2026.12.30.5"
 _polish_cfg_cache: dict = {}
 _polish_cfg_fetched_at: float = 0.0
 _OLLAMA_MODELS_CACHE: dict[str, Any] = {"models": set(), "fetched_at": 0.0}
@@ -223,7 +223,9 @@ def _detect_gpu_info() -> dict:
 
     if vram_total_gb >= 16.0:
         tier = "high"
-    elif vram_total_gb >= 7.5:
+    elif vram_total_gb >= 7.5 or re.search(
+        r"5060|5070|4060|4070|3060|3070|3080", name, re.I
+    ):
         tier = "medium"
     else:
         tier = "low"
@@ -842,7 +844,7 @@ def _call_ollama_chat(
         }
     ).encode("utf-8")
 
-    conn = http.client.HTTPConnection(OLLAMA_HOST, OLLAMA_PORT, timeout=360)
+    conn = http.client.HTTPConnection(OLLAMA_HOST, OLLAMA_PORT, timeout=600)
     conn.request(
         "POST",
         "/api/chat",
@@ -2237,7 +2239,7 @@ class LauncherHandler(BaseHTTPRequestHandler):
 
         conn = None
         try:
-            conn = http.client.HTTPConnection(WORKER_HOST, WORKER_PORT, timeout=1800)
+            conn = http.client.HTTPConnection(WORKER_HOST, WORKER_PORT, timeout=3600)
             conn.request(method, self.path, body=body, headers=fwd_headers)
             resp = conn.getresponse()
 

@@ -2,12 +2,12 @@
 {% block title %}Polish Studio: SlopTotal{% endblock %}
 {% block content %}
 <div class="band home-band">
-    <section class="measure home-hero">
+    <section class="measure measure--wide home-hero">
         <h1 class="display" data-i18n="polish_page.title">Polish &amp; De-AI Studio</h1>
         <p class="home-hero__lead" data-i18n="polish_page.lead">Rewrite high-AI paragraphs via your Local GPU or browser-routed custom LLM API, then automatically re-verify the score.</p>
     </section>
 
-    <div class="measure polish-studio">
+    <div class="measure measure--wide polish-studio">
         <div class="polish-studio__bar">
             <div class="st-inline-row" style="gap:14px">
                 <span><strong data-i18n="polish_page.rewrite_via">Rewrite via:</strong> <span id="studio-polish-backend">—</span></span>
@@ -51,30 +51,30 @@
                     <span id="polish-length-count"></span>
                     <span id="polish-length-reco" aria-live="polite"></span>
                 </div>
-                <div class="st-inline-row" style="flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 0;font-size:12.5px;color:var(--text-muted)">
-                    <label for="polish-anchors-input" data-i18n="polish_page.anchors_label">Keyword anchors:</label>
-                    <input type="text" id="polish-anchors-input" class="st-select" style="flex:1;min-width:180px;padding:4px 10px;background-image:none" placeholder="Optional 5–10 fixed terms (comma / 、 separated)" data-i18n-placeholder="polish_page.anchors_placeholder">
-                    <button type="button" id="polish-anchors-extract" class="st-btn st-btn--ghost" style="padding:3px 10px;font-size:12px;min-height:auto" data-i18n="polish_page.anchors_extract">Auto-extract</button>
-                    <button type="button" id="polish-anchors-clear" class="st-btn st-btn--ghost" style="padding:3px 8px;font-size:12px;min-height:auto" data-i18n="polish_page.anchors_clear">Clear</button>
-                </div>
-                <div class="st-inline-row" style="flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0 0;font-size:13px;color:var(--text-muted)">
-                    <label data-i18n="polish_page.strength">Constraint strength:</label>
-                    <div class="st-inline-row" id="polish-strength-presets" style="gap:6px">
-                        <button type="button" class="st-btn st-btn--ghost" data-strength="0.2" style="padding:3px 10px;font-size:12px;min-height:auto" data-i18n="polish_page.strength_safe">Safe</button>
-                        <button type="button" class="st-btn st-btn--ghost" data-strength="0.55" style="padding:3px 10px;font-size:12px;min-height:auto" data-i18n="polish_page.strength_balanced">Balanced</button>
-                        <button type="button" class="st-btn st-btn--ghost" data-strength="0.85" style="padding:3px 10px;font-size:12px;min-height:auto" data-i18n="polish_page.strength_strong">Strong</button>
+                <div class="polish-controls">
+                    <div class="polish-controls__row">
+                        <label for="polish-anchors-input" data-i18n="polish_page.anchors_label">Keyword anchors:</label>
+                        <input type="text" id="polish-anchors-input" class="st-select" style="flex:1;min-width:180px;padding:4px 10px;background-image:none" placeholder="Optional 5–10 fixed terms (comma / 、 separated)" data-i18n-placeholder="polish_page.anchors_placeholder">
+                        <button type="button" id="polish-anchors-extract" class="st-btn st-btn--secondary st-btn--sm" data-i18n="polish_page.anchors_extract">Auto-extract</button>
+                        <button type="button" id="polish-anchors-clear" class="st-btn st-btn--secondary st-btn--sm" data-i18n="polish_page.anchors_clear">Clear</button>
                     </div>
-                    <span id="polish-strength-label" style="font-size:12.5px"></span>
-                </div>
-                <div class="st-inline-row" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
-                    <div class="st-inline-row" style="flex-wrap:wrap;gap:10px">
-                        <label for="polish-threshold" style="font-size:13px;color:var(--text-muted)" data-i18n="polish_page.threshold">Flag threshold:</label>
+                    <div class="polish-controls__row">
+                        <label data-i18n="polish_page.strength">Constraint strength:</label>
+                        <div class="polish-seg" id="polish-strength-presets">
+                            <button type="button" class="st-btn st-btn--ghost st-btn--sm" data-strength="0.2" data-i18n="polish_page.strength_safe">Safe</button>
+                            <button type="button" class="st-btn st-btn--ghost st-btn--sm" data-strength="0.55" data-i18n="polish_page.strength_balanced">Balanced</button>
+                            <button type="button" class="st-btn st-btn--ghost st-btn--sm" data-strength="0.85" data-i18n="polish_page.strength_strong">Strong</button>
+                        </div>
+                        <span id="polish-strength-label" style="font-size:12.5px"></span>
+                    </div>
+                    <div class="polish-controls__row">
+                        <label for="polish-threshold" data-i18n="polish_page.threshold">Flag threshold:</label>
                         <select id="polish-threshold" class="st-select" style="padding:4px 24px 4px 10px">
                             <option value="35">35</option>
                             <option value="40" selected>40</option>
                             <option value="50">50</option>
                         </select>
-                        <label for="polish-register" style="font-size:13px;color:var(--text-muted)" data-i18n="polish_page.register">Style:</label>
+                        <label for="polish-register" data-i18n="polish_page.register">Style:</label>
                         <select id="polish-register" class="st-select" style="padding:4px 24px 4px 10px">
                             <option value="auto" selected data-i18n="polish_page.reg_auto">Auto</option>
                             <option value="academic" data-i18n="polish_page.reg_academic">Academic</option>
@@ -87,33 +87,33 @@
                             <span data-i18n="polish_page.auto_recheck">Auto re-check score</span>
                         </label>
                     </div>
-                    <div class="st-inline-row" style="gap:8px;flex-wrap:wrap">
+                    <div class="polish-controls__toggles">
+                        <label class="st-check-row" title="Passes enable_thinking:false / thinking:disabled / /no_think to Qwen, GLM & DeepSeek APIs for faster, lower-AI rewrites">
+                            <input type="checkbox" id="polish-no-think" checked>
+                            <span data-i18n="polish_page.no_think">Disable Thinking (Qwen/GLM/DeepSeek)</span>
+                        </label>
+                        <label class="st-check-row" title="Generates 2 distinct faithful candidates in parallel per round and picks the lowest validated AI score">
+                            <input type="checkbox" id="polish-parallel" checked>
+                            <span data-i18n="polish_page.parallel">Parallel Best-of-2</span>
+                        </label>
+                        <label class="st-check-row" title="Uses ZH↔EN cross-lingual pivot paraphrasing in Round 2 for stubborn high-AI paragraphs">
+                            <input type="checkbox" id="polish-pivot" checked>
+                            <span data-i18n="polish_page.pivot">Pivot Back-Translation (R2)</span>
+                        </label>
+                        <label class="st-check-row" title="Client LLM API mode: breaks rigid intro-body-conclusion structure and allows natural hedging callbacks">
+                            <input type="checkbox" id="polish-restructure">
+                            <span data-i18n="polish_page.restructure">Break Rigid Structure (API)</span>
+                        </label>
+                        <label class="st-check-row" id="polish-cross-model-wrap" hidden title="Switches to a second saved LLM API from a different model family in Round 2 to break single-model fingerprints">
+                            <input type="checkbox" id="polish-cross-model">
+                            <span data-i18n="polish_page.cross_model">Cross-Model Assist (R2)</span>
+                        </label>
+                    </div>
+                    <div class="polish-controls__actions">
                         <button type="button" id="polish-slop-scan-btn" class="st-btn st-btn--secondary" data-i18n="polish_page.slop_scan">Quality &amp; AI Check</button>
                         <button type="button" id="polish-run-btn" class="st-btn st-btn--primary" data-i18n="polish_page.start">Start Polish</button>
-                        <button type="button" id="polish-stop-btn" class="st-btn st-btn--primary" disabled>Stop</button>
+                        <button type="button" id="polish-stop-btn" class="st-btn st-btn--secondary" disabled>Stop</button>
                     </div>
-                </div>
-                <div class="st-inline-row" style="flex-wrap:wrap;gap:12px;margin-top:6px;padding-top:8px;border-top:1px solid var(--border-subtle, rgba(0,0,0,0.08));font-size:12.5px;color:var(--text-muted)">
-                    <label class="st-check-row" title="Passes enable_thinking:false / thinking:disabled / /no_think to Qwen, GLM & DeepSeek APIs for faster, lower-AI rewrites">
-                        <input type="checkbox" id="polish-no-think" checked>
-                        <span data-i18n="polish_page.no_think">Disable Thinking (Qwen/GLM/DeepSeek)</span>
-                    </label>
-                    <label class="st-check-row" title="Generates 2 distinct faithful candidates in parallel per round and picks the lowest validated AI score">
-                        <input type="checkbox" id="polish-parallel" checked>
-                        <span data-i18n="polish_page.parallel">Parallel Best-of-2</span>
-                    </label>
-                    <label class="st-check-row" title="Uses ZH↔EN cross-lingual pivot paraphrasing in Round 2 for stubborn high-AI paragraphs">
-                        <input type="checkbox" id="polish-pivot" checked>
-                        <span data-i18n="polish_page.pivot">Pivot Back-Translation (R2)</span>
-                    </label>
-                    <label class="st-check-row" title="Client LLM API mode: breaks rigid intro-body-conclusion structure and allows natural hedging callbacks">
-                        <input type="checkbox" id="polish-restructure">
-                        <span data-i18n="polish_page.restructure">Break Rigid Structure (API)</span>
-                    </label>
-                    <label class="st-check-row" id="polish-cross-model-wrap" hidden title="Switches to a second saved LLM API from a different model family in Round 2 to break single-model fingerprints">
-                        <input type="checkbox" id="polish-cross-model">
-                        <span data-i18n="polish_page.cross_model">Cross-Model Assist (R2)</span>
-                    </label>
                 </div>
             </div>
 
@@ -136,4 +136,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/polish.js?v=20261228a"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/polish.js?v=20261230b"></script>{% endblock %}

@@ -2,12 +2,12 @@
 {% block title %}Docs: SlopTotal{% endblock %}
 {% block content %}
 <div class="band home-band">
-    <section class="measure home-hero">
+    <section class="measure measure--wide home-hero">
         <h1 class="display" data-i18n="docs_page.title">Documentation</h1>
         <p class="home-hero__lead" data-i18n="docs_page.lead">User guide, Local GPU backend deployment walkthrough, and API usage instructions.</p>
     </section>
 
-    <div class="measure docs-layout">
+    <div class="measure measure--wide docs-layout">
         <aside class="docs-nav" aria-label="Documentation sections">
             <a href="#quickstart" class="docs-nav__link" data-i18n="docs_page.nav_start">1. User Guide</a>
             <a href="#local-gpu" class="docs-nav__link is-featured" data-i18n="docs_page.nav_gpu">2. Local GPU Setup ★</a>
@@ -41,7 +41,7 @@
                         <thead><tr><th>GPU VRAM</th><th>Recommended Setup</th><th>Typical Speed</th></tr></thead>
                         <tbody>
                             <tr><td><strong>12 GB+</strong></td><td>CUDA 27-engine detector + Ollama <code>sloptotal-deai-v8</code> (Gemma-2-9B Q4_K_M, ~5.4 GB)</td><td>~1–2s detect / ~4s polish</td></tr>
-                            <tr><td><strong>8–10 GB</strong></td><td>CUDA 27-engine detector + Ollama <code>sloptotal-deai-v8</code> (<code>keep_alive: 5m</code>)</td><td>~2s detect / ~5s polish</td></tr>
+                            <tr><td><strong>8–10 GB</strong></td><td>CUDA 27-engine detector + Ollama <code>sloptotal-deai-v8</code> (<code>keep_alive: 5m</code>; includes RTX 5060/5070 Laptop Blackwell <code>sm_120</code> via <code>torch 2.11.0+cu128</code>)</td><td>~2s detect / ~5s polish</td></tr>
                             <tr><td><strong>6 GB</strong></td><td>Ollama <code>sloptotal-deai-v8</code> on GPU; detection on Server CPU or hybrid</td><td>~5–8s polish</td></tr>
                         </tbody>
                     </table>
@@ -225,7 +225,7 @@ ollama create sloptotal-deai -f Modelfile
                         <thead><tr><th>显卡显存</th><th>推荐搭配</th><th>参考耗时</th></tr></thead>
                         <tbody>
                             <tr><td><strong>12 GB 及以上</strong></td><td>CUDA 27 引擎检测 + Ollama <code>sloptotal-deai-v8</code>（Gemma-2-9B Q4_K_M，约 5.4 GB）</td><td>检测 1–2 秒 / 改写约 4 秒</td></tr>
-                            <tr><td><strong>8–10 GB</strong></td><td>CUDA 27 引擎检测 + Ollama <code>sloptotal-deai-v8</code>（闲置 5 分钟自动卸载）</td><td>检测约 2 秒 / 改写约 5 秒</td></tr>
+                            <tr><td><strong>8–10 GB</strong></td><td>CUDA 27 引擎检测 + Ollama <code>sloptotal-deai-v8</code>（闲置 5 分钟自动卸载；支持 RTX 5060/5070 Laptop 等 Blackwell <code>sm_120</code> 显卡，<code>torch 2.11.0+cu128</code>）</td><td>检测约 2 秒 / 改写约 5 秒</td></tr>
                             <tr><td><strong>6 GB</strong></td><td>Ollama <code>sloptotal-deai-v8</code> 跑显卡，检测可走服务器 CPU 或按需切换</td><td>改写约 5–8 秒</td></tr>
                         </tbody>
                     </table>
