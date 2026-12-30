@@ -40,9 +40,9 @@
                     <table class="docs-table">
                         <thead><tr><th>GPU VRAM</th><th>Recommended Setup</th><th>Typical Speed</th></tr></thead>
                         <tbody>
-                            <tr><td><strong>12 GB+</strong></td><td>CUDA 27-engine detector + Ollama <code>qwen2.5:14b</code> or <code>jialinyyzz/humanizer-GGUF</code></td><td>~1–2s detect / ~4s polish</td></tr>
-                            <tr><td><strong>8–10 GB</strong></td><td>CUDA 27-engine detector + Ollama <code>qwen2.5:7b</code> (<code>keep_alive: 5m</code>)</td><td>~2s detect / ~5s polish</td></tr>
-                            <tr><td><strong>6 GB</strong></td><td>Ollama <code>qwen2.5:7b</code> on GPU; detection on Server CPU or hybrid</td><td>~5–8s polish</td></tr>
+                            <tr><td><strong>12 GB+</strong></td><td>CUDA 27-engine detector + Ollama <code>sloptotal-deai-v8</code> (Gemma-2-9B Q4_K_M, ~5.4 GB)</td><td>~1–2s detect / ~4s polish</td></tr>
+                            <tr><td><strong>8–10 GB</strong></td><td>CUDA 27-engine detector + Ollama <code>sloptotal-deai-v8</code> (<code>keep_alive: 5m</code>)</td><td>~2s detect / ~5s polish</td></tr>
+                            <tr><td><strong>6 GB</strong></td><td>Ollama <code>sloptotal-deai-v8</code> on GPU; detection on Server CPU or hybrid</td><td>~5–8s polish</td></tr>
                         </tbody>
                     </table>
 
@@ -51,7 +51,7 @@
                     <pre class="docs-code"><code>git clone https://github.com/pablocaeg/sloptotal.git sloptotal
 cd sloptotal
 # Sync cloud 27-engine architecture, 4 Chinese models &amp; live learned weights:
-curl -fsSL https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz | tar -xz
+curl -fsSL https://sloptotal.m3m3.net/api/sync/bundle.tar.gz | tar -xz
 
 python -m venv venv
 # Windows: venv\Scripts\activate   |   Linux/macOS: source venv/bin/activate
@@ -59,19 +59,18 @@ pip install torch --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt</code></pre>
                     <p>Verify GPU detection: <code>python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"</code> should print <code>True</code>.</p>
 
-                    <h3>Step 2: Install Ollama for Local GPU Rewriting</h3>
-                    <p>Download and install <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>, then pull a rewrite model matching your VRAM:</p>
-                    <pre class="docs-code"><code># 8–10 GB VRAM:
-ollama pull qwen2.5:7b
-# 12 GB+ VRAM (optional dedicated humanizer):
-ollama pull hf.co/jialinyyzz/humanizer-GGUF</code></pre>
+                    <h3>Step 2: Install Ollama &amp; Official Rewrite Model (<code>sloptotal-deai-v8</code>)</h3>
+                    <p>Download and install <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>, then download <code>sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf</code> (~5.4 GB, Gemma-2-9B Q4_K_M) from <a href="/download"><strong>/download</strong></a> (or pass <code>--download-model</code> / <code>-DownloadModel</code> to the installer) and import it:</p>
+                    <pre class="docs-code"><code># Recommended: let install.sh / install.ps1 download &amp; register sloptotal-deai-v8 automatically
+# Manual import (with Modelfile in models_gguf/):
+ollama create sloptotal-deai-v8 -f Modelfile</code></pre>
 
                     <h3>Step 3: Run the 0-VRAM Standby Launcher on <code>127.0.0.1:8090</code></h3>
                     <p>Start the lightweight local launcher (listens on <code>http://127.0.0.1:8090</code>, uses ~10 MB RAM and 0 MB VRAM in standby). It automatically wakes CUDA SlopTotal on internal port <code>8091</code> when you scan or polish, and automatically frees all VRAM after 10 minutes of inactivity or when you click <strong>Sleep GPU</strong> in the web UI.</p>
                     <ul>
                         <li><strong>Automatic Cloud Sync</strong>: Before waking <code>:8091</code>, the launcher checks <code>GET /api/sync/manifest</code> — if the cloud architecture version changed it downloads <code>/api/sync/bundle.tar.gz</code>, and always pulls fresh weights from <code>/api/calibration/live</code>.</li>
                         <li><strong>Two-Way Feedback Loop</strong>: Feedback submitted on Local GPU reports is saved to the cloud via <code>POST /api/feedback/external</code> and immediately hot-reloaded on your machine via <code>POST /api/calibration/sync</code>.</li>
-                        <li><strong>CORS &amp; Local Network Header</strong>: Make sure all endpoints (including <code>/api/stream/*</code> and <code>/api/report/*</code>) return <code>Access-Control-Allow-Origin: https://sloptotal.mon1tr.com</code> and <code>Access-Control-Allow-Private-Network: true</code>.</li>
+                        <li><strong>CORS &amp; Local Network Header</strong>: Make sure all endpoints (including <code>/api/stream/*</code> and <code>/api/report/*</code>) return <code>Access-Control-Allow-Origin: https://sloptotal.m3m3.net</code> and <code>Access-Control-Allow-Private-Network: true</code>.</li>
                         <li><strong>Auto-Start (No Terminal Window)</strong>: On Windows, register <code>pythonw.exe gpu_launcher.py</code> in Task Scheduler at logon; on Linux, enable a <code>systemd --user</code> service.</li>
                     </ul>
 
@@ -79,7 +78,7 @@ ollama pull hf.co/jialinyyzz/humanizer-GGUF</code></pre>
                     <ol>
                         <li>Click <strong>Compute</strong> in the top navigation bar.</li>
                         <li>Set <strong>Local GPU Launcher Address</strong> to <code>http://127.0.0.1:8090</code> and select <strong>Auto</strong> (or <strong>Local GPU</strong>) for Detection &amp; Polish.</li>
-                        <li>When Chrome asks <em>"Allow sloptotal.mon1tr.com to access devices on your local network?"</em>, click <strong>Allow</strong> once.</li>
+                        <li>When Chrome asks <em>"Allow sloptotal.m3m3.net to access devices on your local network?"</em>, click <strong>Allow</strong> once.</li>
                         <li>The status dot turns <strong>green</strong>. You can now use <strong>Wake GPU</strong> / <strong>Sleep GPU</strong> directly from the Compute dialog.</li>
                     </ol>
 
@@ -107,16 +106,16 @@ ollama pull hf.co/jialinyyzz/humanizer-GGUF</code></pre>
                     <h2>4. SlopTotal Developer REST API</h2>
                     <p>Distinct from your personal LLM APIs above, SlopTotal also exposes its own HTTP detection and sync APIs for scripts, local workers, and browser extensions. Browse interactive Swagger docs at <a href="/docs"><strong>/docs</strong></a>.</p>
                     <pre class="docs-code"><code># Full 27-engine text analysis
-curl -X POST https://sloptotal.mon1tr.com/api/analyze \
+curl -X POST https://sloptotal.m3m3.net/api/analyze \
   -H "Content-Type: application/json" \
   -d '{"text": "Paste at least 50 characters of text here..."}'
 
 # Inspect live feedback-calibrated weights (zero-wake)
-curl https://sloptotal.mon1tr.com/api/calibration/live
+curl https://sloptotal.m3m3.net/api/calibration/live
 
 # Check cloud 27-engine bundle version &amp; download sync tarball (zero-wake)
-curl https://sloptotal.mon1tr.com/api/sync/manifest
-curl -fsSL https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz -o bundle.tar.gz</code></pre>
+curl https://sloptotal.m3m3.net/api/sync/manifest
+curl -fsSL https://sloptotal.m3m3.net/api/sync/bundle.tar.gz -o bundle.tar.gz</code></pre>
                 </article>
 
                 <article id="cloud-dpo" class="st-panel docs-article">
@@ -225,9 +224,9 @@ ollama create sloptotal-deai -f Modelfile
                     <table class="docs-table">
                         <thead><tr><th>显卡显存</th><th>推荐搭配</th><th>参考耗时</th></tr></thead>
                         <tbody>
-                            <tr><td><strong>12 GB 及以上</strong></td><td>CUDA 27 引擎检测 + Ollama <code>qwen2.5:14b</code> 或 <code>jialinyyzz/humanizer-GGUF</code></td><td>检测 1–2 秒 / 改写约 4 秒</td></tr>
-                            <tr><td><strong>8–10 GB</strong></td><td>CUDA 27 引擎检测 + Ollama <code>qwen2.5:7b</code>（闲置 5 分钟自动卸载）</td><td>检测约 2 秒 / 改写约 5 秒</td></tr>
-                            <tr><td><strong>6 GB</strong></td><td>Ollama <code>qwen2.5:7b</code> 跑显卡，检测可走服务器 CPU 或按需切换</td><td>改写约 5–8 秒</td></tr>
+                            <tr><td><strong>12 GB 及以上</strong></td><td>CUDA 27 引擎检测 + Ollama <code>sloptotal-deai-v8</code>（Gemma-2-9B Q4_K_M，约 5.4 GB）</td><td>检测 1–2 秒 / 改写约 4 秒</td></tr>
+                            <tr><td><strong>8–10 GB</strong></td><td>CUDA 27 引擎检测 + Ollama <code>sloptotal-deai-v8</code>（闲置 5 分钟自动卸载）</td><td>检测约 2 秒 / 改写约 5 秒</td></tr>
+                            <tr><td><strong>6 GB</strong></td><td>Ollama <code>sloptotal-deai-v8</code> 跑显卡，检测可走服务器 CPU 或按需切换</td><td>改写约 5–8 秒</td></tr>
                         </tbody>
                     </table>
 
@@ -236,7 +235,7 @@ ollama create sloptotal-deai -f Modelfile
                     <pre class="docs-code"><code>git clone https://github.com/pablocaeg/sloptotal.git sloptotal
 cd sloptotal
 # 同步云端 27 引擎架构、4 个中文核心模型及最新反馈权重：
-curl -fsSL https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz | tar -xz
+curl -fsSL https://sloptotal.m3m3.net/api/sync/bundle.tar.gz | tar -xz
 
 python -m venv venv
 # Windows 激活：venv\Scripts\activate
@@ -245,12 +244,11 @@ pip install torch --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt</code></pre>
                     <p>验证显卡可用：运行 <code>python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"</code>，输出 <code>True</code> 及显卡型号即成功。</p>
 
-                    <h3>第二步：安装本地改写引擎（Ollama）</h3>
-                    <p>前往 <a href="https://ollama.com" target="_blank" rel="noopener">ollama.com</a> 安装 Ollama，按显存拉取改写模型：</p>
-                    <pre class="docs-code"><code># 8–10 GB 显存推荐：
-ollama pull qwen2.5:7b
-# 12 GB+ 显存可选专用去 AI 味模型：
-ollama pull hf.co/jialinyyzz/humanizer-GGUF</code></pre>
+                    <h3>第二步：安装本地改写引擎（Ollama）与官方模型（<code>sloptotal-deai-v8</code>）</h3>
+                    <p>前往 <a href="https://ollama.com" target="_blank" rel="noopener">ollama.com</a> 安装 Ollama，从 <a href="/download"><strong>下载页</strong></a> 获取 <code>sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf</code>（约 5.4 GB，Gemma-2-9B Q4_K_M），或安装时附加 <code>--download-model</code> / <code>-DownloadModel</code> 自动直链下载并导入：</p>
+                    <pre class="docs-code"><code># 推荐：运行 install.sh --download-model 或 install.ps1 -DownloadModel 自动完成下载与导入
+# 手动导入（Modelfile 与 GGUF 均位于 models_gguf/ 下）：
+ollama create sloptotal-deai-v8 -f Modelfile</code></pre>
 
                     <h3>第三步：启动零显存待机守护端（<code>127.0.0.1:8090</code>）</h3>
                     <p>在你的部署目录运行微型守护程序 <code>gpu_launcher.py</code>（监听 <code>http://127.0.0.1:8090</code>，平时仅占约 10 MB 内存、<strong>0 MB 显存</strong>）：</p>
@@ -258,7 +256,7 @@ ollama pull hf.co/jialinyyzz/humanizer-GGUF</code></pre>
                         <li><strong>云端架构与权重自动同步</strong>：每次唤醒 <code>:8091</code> 前自动比对 <code>GET /api/sync/manifest</code>，云端有更新时自动拉取 <code>/api/sync/bundle.tar.gz</code>，并实时从 <code>/api/calibration/live</code> 同步最新权重；</li>
                         <li><strong>反馈双向联动</strong>：你在本地显卡报告页提交的反馈会自动回流云端 <code>POST /api/feedback/external</code> 重新调权，随后触发本机 <code>POST /api/calibration/sync</code> 立即热重载生效；</li>
                         <li><strong>按需自动唤醒与释放显存</strong>：网页发起检测/改写时自动拉起 <code>:8091</code>，闲置 10 分钟或点击 <strong>释放显存</strong> 时立即终止进程并向 Ollama 发送 <code>keep_alive: 0</code>，显存归零；</li>
-                        <li><strong>跨域放行头</strong>：所有代理路由（含 <code>/api/stream/*</code> 与 <code>/api/report/*</code>）均需返回 <code>Access-Control-Allow-Origin: https://sloptotal.mon1tr.com</code> 与 <code>Access-Control-Allow-Private-Network: true</code>；</li>
+                        <li><strong>跨域放行头</strong>：所有代理路由（含 <code>/api/stream/*</code> 与 <code>/api/report/*</code>）均需返回 <code>Access-Control-Allow-Origin: https://sloptotal.m3m3.net</code> 与 <code>Access-Control-Allow-Private-Network: true</code>；</li>
                         <li><strong>免手动开机自启</strong>：Windows 可用 <code>pythonw.exe gpu_launcher.py</code> 添加“用户登录时启动”的计划任务（无黑框）；Linux 可注册 <code>systemctl --user</code> 服务。</li>
                     </ul>
 
@@ -266,7 +264,7 @@ ollama pull hf.co/jialinyyzz/humanizer-GGUF</code></pre>
                     <ol>
                         <li>点击本网页顶部的 <strong>算力配置</strong>；</li>
                         <li>确认「本机显卡守护端地址」为 <code>http://127.0.0.1:8090</code>，将检测与改写设为 <strong>自动</strong> 或 <strong>仅使用本机显卡</strong> 并保存；</li>
-                        <li>Chrome/Edge 首次连接时地址栏会弹出“允许 sloptotal.mon1tr.com 访问本地网络上的设备吗？”，点击一次 <strong>允许</strong> 即可永久记住；</li>
+                        <li>Chrome/Edge 首次连接时地址栏会弹出“允许 sloptotal.m3m3.net 访问本地网络上的设备吗？”，点击一次 <strong>允许</strong> 即可永久记住；</li>
                         <li>看到顶栏圆点变<strong>绿</strong>即连接成功，随时可在「算力配置」弹窗内一键 <strong>唤醒显卡 / 释放显存</strong>。</li>
                     </ol>
 
@@ -294,16 +292,16 @@ ollama pull hf.co/jialinyyzz/humanizer-GGUF</code></pre>
                     <h2>4. 开发者 REST API 说明</h2>
                     <p>与上方“用户自定义 LLM API”不同，SlopTotal 自身也对外提供标准的检测与云端同步 REST API，方便脚本、本地显卡守护端或浏览器插件调用。完整交互式文档请访问 <a href="/docs"><strong>/docs（Swagger UI）</strong></a>。</p>
                     <pre class="docs-code"><code># 调用 27 引擎全量文本检测
-curl -X POST https://sloptotal.mon1tr.com/api/analyze \
+curl -X POST https://sloptotal.m3m3.net/api/analyze \
   -H "Content-Type: application/json" \
   -d '{"text": "在这里填入不少于50字的待检测文本..."}'
 
 # 获取当前实时校准权重（零唤醒，含反馈学习结果）
-curl https://sloptotal.mon1tr.com/api/calibration/live
+curl https://sloptotal.m3m3.net/api/calibration/live
 
 # 查询云端 27 引擎架构版本并下载同步包（零唤醒）
-curl https://sloptotal.mon1tr.com/api/sync/manifest
-curl -fsSL https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz -o bundle.tar.gz</code></pre>
+curl https://sloptotal.m3m3.net/api/sync/manifest
+curl -fsSL https://sloptotal.m3m3.net/api/sync/bundle.tar.gz -o bundle.tar.gz</code></pre>
                 </article>
 
                 <article id="cloud-dpo-zh" class="st-panel docs-article">

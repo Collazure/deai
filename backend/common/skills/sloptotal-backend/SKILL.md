@@ -5,12 +5,12 @@ description: Operate the SlopTotal Local GPU backend and server APIs directly fr
 
 # SlopTotal Backend Agent Skill
 
-Operate the SlopTotal Local GPU backend (`http://127.0.0.1:8090`) and server (`https://sloptotal.mon1tr.com`) headlessly via `st_cli.py`, `update.py`, or direct HTTP requests.
+Operate the SlopTotal Local GPU backend (`http://127.0.0.1:8090`, default rewrite model **`sloptotal-deai-v8`** / `Gemma-2-9B Q4_K_M`, backend `2026.12.30.1`) and server (`https://sloptotal.m3m3.net`) headlessly via `st_cli.py`, `update.py`, or direct HTTP requests.
 
 ## Architecture at a Glance
 
 - **Local Launcher (`http://127.0.0.1:8090`)**: `gpu_launcher.py` — idle-0-VRAM supervisor, proxies detection to worker (`:8091`), runs Ollama (`:11434`) for `/api/polish`, syncs server config & calibration, and serves `/launcher/update/*`.
-- **Server (`https://sloptotal.mon1tr.com`)**: serves static `polish_config.json` (prompts & model priority), `backend-update/manifest.json` (incremental/decremental updates), and `/api/calibration/live` with zero Docker wake. Only `/api/analyze` or `/api/polish-score` on the server wakes the server container.
+- **Server (`https://sloptotal.m3m3.net`)**: serves static `polish_config.json` (prompts & model priority), `backend-update/manifest.json` (incremental/decremental updates), and `/api/calibration/live` with zero Docker wake. Only `/api/analyze` or `/api/polish-score` on the server wakes the server container.
 
 ## Quick CLI Commands (`st_cli.py`)
 
@@ -60,7 +60,7 @@ python3 st_cli.py polish path/to/paper.txt -o path/to/paper_deai.txt --threshold
 
 ## Operational Rules for Agents
 
-1. **Check before waking**: Call `GET /launcher/status` first. Do not wake the server's CPU container (`https://sloptotal.mon1tr.com/api/analyze`) if the Local GPU launcher is online.
+1. **Check before waking**: Call `GET /launcher/status` first. Do not wake the server's CPU container (`https://sloptotal.m3m3.net/api/analyze`) if the Local GPU launcher is online.
 2. **Release VRAM when done**: If you finished batch work and the user is idle or switching to another GPU task, run `python3 st_cli.py stop` to unload Ollama + worker VRAM.
 3. **Never touch large/local state manually during updates**: `update.py` automatically protects `models/`, `ollama/`, `ollama-models/`, `python/`, `venv/`, `feedback/`, `launcher.env`, and logs.
 4. **On-Demand Deployment (skip during normal runs)**: Only if the backend is **not installed** on this machine (or `127.0.0.1:8090` is unreachable and no local backend directory exists), read `references/DEPLOY.md` to auto-detect the OS, pull the latest backend from `localsrv`, install it, and add `SLOPTOTAL_HOME` / `PATH`. Do not load `references/DEPLOY.md` for routine `status`/`analyze`/`polish`/`update` tasks.

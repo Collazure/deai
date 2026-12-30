@@ -1,14 +1,19 @@
-FROM ./sloptotal-deai-bilingual-q4_k_m.gguf
+FROM ./sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf
 
-TEMPLATE """{{- if .System }}<|im_start|>system
-{{ .System }}<|im_end|>
-{{ end }}{{- range .Messages }}<|im_start|>{{ .Role }}
-{{ .Content }}<|im_end|>
-{{ end }}<|im_start|>assistant
+TEMPLATE """{{- $sys := "" -}}
+{{- range $i, $m := .Messages -}}
+{{- if eq $m.Role "system" }}{{- $sys = $m.Content -}}
+{{- else if eq $m.Role "user" }}<start_of_turn>user
+{{- if $sys }}{{ $sys }}
+
+{{- $sys = "" -}}{{ end }}{{ $m.Content }}<end_of_turn>
+{{ else if eq $m.Role "assistant" }}<start_of_turn>model
+{{ $m.Content }}<end_of_turn>
+{{ end -}}{{- end }}<start_of_turn>model
 """
 
-PARAMETER stop "<|im_start|>"
-PARAMETER stop "<|im_end|>"
-PARAMETER temperature 0.8
-PARAMETER top_p 0.92
+PARAMETER stop "<end_of_turn>"
+PARAMETER stop "<eos>"
+PARAMETER temperature 0.9
+PARAMETER top_p 0.93
 PARAMETER num_ctx 4096

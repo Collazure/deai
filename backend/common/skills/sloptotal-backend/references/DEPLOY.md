@@ -20,11 +20,12 @@ nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>$null
 
 Query the live download manifest (or use the direct backend archive):
 ```bash
-curl -s https://sloptotal.mon1tr.com/static/downloads/manifest.json | python3 -m json.tool | head -n 40
+curl -s https://sloptotal.m3m3.net/static/downloads/manifest.json | python3 -m json.tool | head -n 40
 ```
 Direct lightweight backend archives (code + installer + `st_cli.py` + `update.py`):
-- **Ubuntu / Linux**: `https://sloptotal.mon1tr.com/static/backend-archives/20261211/SlopTotal-Backend-Ubuntu-20261211.tar.gz`
-- **Windows**: `https://sloptotal.mon1tr.com/static/backend-archives/20261211/SlopTotal-Backend-Windows-20261211.zip`
+- **Ubuntu / Linux**: `https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Ubuntu-20261230.tar.gz`
+- **Windows**: `https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Windows-20261230.zip`
+- **Rewrite Model (GGUF, shared)**: `https://sloptotal.m3m3.net/static/downloads/sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf` (`Gemma-2-9B Q4_K_M`, ~5.4 GB, SHA256: `eded4c3294a6c0cd341bb1caa10b76f6a9f6e8c7550e129d2d11555ad9886a7d`)
 
 (For offline / all-in-one 19–25 GB portable bundles, check `manifest.json` for Cloud Drive / Google Drive / Baidu links.)
 
@@ -34,10 +35,10 @@ Direct lightweight backend archives (code + installer + `st_cli.py` + `update.py
 ```bash
 INSTALL_DIR="${SLOPTOTAL_HOME:-$HOME/sloptotal-gpu}"
 mkdir -p "$INSTALL_DIR" && cd "$INSTALL_DIR"
-curl -fL https://sloptotal.mon1tr.com/static/backend-archives/20261211/SlopTotal-Backend-Ubuntu-20261211.tar.gz -o backend.tar.gz
+curl -fL https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Ubuntu-20261230.tar.gz -o backend.tar.gz
 tar xzf backend.tar.gz --strip-components=1
-# Add --download-model if downloading GGUF from Google Drive, or place GGUF in models_gguf/
-bash install.sh --engine-models --service
+# Add --download-model to download sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf (~5.4 GB), or place it in models_gguf/
+bash install.sh --download-model --engine-models --service
 ```
 
 ### Windows (PowerShell)
@@ -45,10 +46,10 @@ bash install.sh --engine-models --service
 $InstallDir = if ($env:SLOPTOTAL_HOME) { $env:SLOPTOTAL_HOME } else { "$env:USERPROFILE\sloptotal-gpu" }
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Set-Location $InstallDir
-Invoke-WebRequest -Uri "https://sloptotal.mon1tr.com/static/backend-archives/20261211/SlopTotal-Backend-Windows-20261211.zip" -OutFile backend.zip
+Invoke-WebRequest -Uri "https://sloptotal.m3m3.net/static/backend-archives/20261230/SlopTotal-Backend-Windows-20261230.zip" -OutFile backend.zip
 Expand-Archive -Path backend.zip -DestinationPath . -Force
 # Move extracted subfolder contents into $InstallDir if nested, then run:
-.\install.ps1 -EngineModels
+.\install.ps1 -DownloadModel
 ```
 
 ## 4. Register Environment Variables & PATH
@@ -79,4 +80,4 @@ if ($oldPath -notlike "*$InstallDir*") {
 ```bash
 python3 "$SLOPTOTAL_HOME/st_cli.py" status
 ```
-Expected: `"launcher": "online"`, `"polish_available": true`, `"version": "2026.12.11.2"` (or newer).
+Expected: `"launcher": "online"`, `"polish_available": true`, `"polish_model": "sloptotal-deai-v8"`, `"version": "2026.12.30.1"` (or newer).

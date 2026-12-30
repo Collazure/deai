@@ -7,7 +7,7 @@
 | Launcher | `backend/common/gpu_launcher.py`, stdlib only, `http://127.0.0.1:8090` |
 | Worker | `sloptotal/` (upstream pablocaeg/sloptotal) + `sloptotal/venv`, `127.0.0.1:8091` |
 | Semantic guard | `backend/common/semantic_server.py`, `127.0.0.1:8092` (optional) |
-| Rewrite model | Ollama `sloptotal-deai-bilingual` (GGUF Q4_K_M) |
+| Rewrite model | Ollama `sloptotal-deai-v8` (`sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf`, Gemma-2-9B Q4_K_M, ~5.4 GB) |
 | Engine cache | `models/` (HF cache, `HF_HOME`) |
 | Working dir | auto-detected from the script location; override with `SLOPTOTAL_HOME` |
 

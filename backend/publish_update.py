@@ -27,7 +27,7 @@ def main() -> int:
     ap.add_argument("--notes", default="")
     ap.add_argument(
         "--files-base-url",
-        default="https://sloptotal.mon1tr.com/static/backend-update/files/",
+        default="https://sloptotal.m3m3.net/static/backend-update/files/",
     )
     args = ap.parse_args()
 

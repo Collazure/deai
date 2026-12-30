@@ -85,7 +85,7 @@ Say "ollama: $((& ollama --version 2>&1 | Select-Object -First 1))"
 $worker = Join-Path $Root "sloptotal"
 $upstreamRepo = "https://github.com/pablocaeg/sloptotal.git"
 $upstreamCommit = "2969b15fa0109248da63cabb9ce86bb986a04a38"
-$syncUrl = if ($env:SLOPTOTAL_SYNC_URL) { $env:SLOPTOTAL_SYNC_URL } else { "https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz" }
+$syncUrl = if ($env:SLOPTOTAL_SYNC_URL) { $env:SLOPTOTAL_SYNC_URL } else { "https://sloptotal.m3m3.net/api/sync/bundle.tar.gz" }
 if (-not $SkipWorker) {
     if (-not (Test-Path (Join-Path $worker "requirements.txt"))) {
         Say "fetching pinned worker ($($upstreamCommit.Substring(0, 7))) -> $worker"
@@ -118,18 +118,21 @@ if (-not $SkipWorker) {
 
 # ---------- 3. rewrite model ----------
 $ggufDir = Join-Path $Root "models_gguf"
-$gguf = Join-Path $ggufDir "sloptotal-deai-bilingual-q4_k_m.gguf"
+$gguf = Join-Path $ggufDir "sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf"
 if (-not $SkipModel) {
     if (-not (Test-Path $gguf) -and $DownloadModel) {
-        $ggufId = "1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l"
-        $sha = "e2949f1b821956faa80422e7c640d90cf645a43375996e831c93df63825dbced"
+        $ggufUrl = if ($env:GGUF_URL) { $env:GGUF_URL } else { "https://sloptotal.m3m3.net/static/downloads/sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf" }
+        $sha = "eded4c3294a6c0cd341bb1caa10b76f6a9f6e8c7550e129d2d11555ad9886a7d"
         New-Item -ItemType Directory -Force -Path $ggufDir | Out-Null
-        Say "downloading GGUF from Google Drive (4.4 GB, resumable) ..."
-        & $py (Join-Path $Root "scripts\download_drive.py") $ggufId $gguf --sha256 $sha
+        Say "downloading GGUF from $ggufUrl (5.4 GB) ..."
+        Invoke-WebRequest -Uri $ggufUrl -OutFile $gguf
+        $actual = (Get-FileHash $gguf -Algorithm SHA256).Hash.ToLower()
+        if ($actual -ne $sha) { throw "SHA256 mismatch: $actual" }
+        Say "SHA256 OK"
     }
     if (-not (Test-Path $gguf)) {
         Say "GGUF not found: $gguf"
-        Say "download it from the Google Drive folder and put it in models_gguf\, then rerun."
+        Say "download it from https://sloptotal.m3m3.net/download and put it in models_gguf\, then rerun (or pass -DownloadModel)."
     } else {
         $shaFile = "$gguf.sha256"
         if (Test-Path $shaFile) {
@@ -139,7 +142,7 @@ if (-not $SkipModel) {
             if ($expected -and $actual -ne $expected) { throw "SHA256 mismatch: $actual" }
             Say "SHA256 OK"
         }
-        $modelName = "sloptotal-deai-bilingual"
+        $modelName = "sloptotal-deai-v8"
         $have = (& ollama list 2>&1) -match [regex]::Escape($modelName)
         if (-not $have) {
             Copy-Item -Force (Join-Path $Root "Modelfile") (Join-Path $ggufDir "Modelfile")
@@ -163,4 +166,4 @@ Say "  1) 27-engine model cache: put it in $Root\models  (set HF_HOME to that fo
 Say "     install: [Environment]::SetEnvironmentVariable('HF_HOME', '$Root\models', 'User')"
 Say "  2) start:  powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1"
 Say "  3) check:  Invoke-RestMethod http://127.0.0.1:8090/launcher/status"
-Say "  4) open https://sloptotal.mon1tr.com -> Compute -> Local GPU"
+Say "  4) open https://sloptotal.m3m3.net -> Compute -> Local GPU"

@@ -26,7 +26,7 @@
                     <thead><tr><th>Route</th><th>Best for</th><th>Notes</th></tr></thead>
                     <tbody>
                         <tr><td><strong>Cloud Drive (primary)</strong></td><td>everything: backend packages, rewrite model, Windows / Linux portable packages</td><td>fastest from mainland China, no sign-in; open the share and go into <code>windows/</code>, <code>ubuntu/</code> or <code>models/</code></td></tr>
-                        <tr><td><strong>Direct link</strong></td><td>backend packages</td><td>one click</td></tr>
+                        <tr><td><strong>Direct link</strong></td><td>backend packages &amp; <code>v8_1</code> GGUF model</td><td>one click, resumable HTTP</td></tr>
                         <tr><td><strong>Google Drive</strong></td><td>users outside mainland China</td><td>needs access to Google</td></tr>
                         <tr><td><strong>Baidu Netdisk</strong></td><td>Windows portable package</td><td>8 volumes of 2 GB; the client is faster than the browser</td></tr>
                         <tr><td><strong>GitHub</strong></td><td>developers</td><td><code>git clone https://github.com/Collazure/deai.git</code></td></tr>
@@ -44,13 +44,13 @@
                 <h3>Install (with the two downloaded files in your Downloads folder)</h3>
                 <pre class="docs-code"><code>Expand-Archive SlopTotal-Backend-Windows-*.zip -DestinationPath D:\
 cd D:\SlopTotal-Backend-Windows-*
-mkdir models_gguf; move $HOME\Downloads\sloptotal-deai-bilingual-q4_k_m.gguf models_gguf\
+mkdir models_gguf; move $HOME\Downloads\sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf models_gguf\
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 <h3>Notes</h3>
                 <ul>
                     <li><code>install.ps1</code> builds the worker venv from pinned versions (torch 2.11.0+cu128) and imports the rewrite model into Ollama.</li>
-                    <li>If you did not download the rewrite model yourself, run <code>install.ps1 -DownloadModel</code> to fetch it from Google Drive.</li>
+                    <li>If you did not download the rewrite model yourself, run <code>install.ps1 -DownloadModel</code> to fetch it directly from this server (resumable HTTP).</li>
                     <li>The 27 detection engine models download on first detection (hf-mirror.com).</li>
                     <li>When VRAM runs out the Windows driver borrows system RAM, so detection and rewriting both run on the GPU.</li>
                 </ul>
@@ -65,12 +65,12 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 <h3>Install (with the two downloaded files in your Downloads folder)</h3>
                 <pre class="docs-code"><code>tar xzf SlopTotal-Backend-Ubuntu-*.tar.gz
 cd SlopTotal-Backend-Ubuntu-*
-mkdir -p models_gguf && mv ~/Downloads/sloptotal-deai-bilingual-q4_k_m.gguf models_gguf/
+mkdir -p models_gguf && mv ~/Downloads/sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf models_gguf/
 bash install.sh --engine-models --service</code></pre>
                 <h3>Notes</h3>
                 <ul>
                     <li><code>install.sh</code> builds the worker venv from pinned versions (torch 2.11.0+cu128), downloads Ollama into <code>./ollama</code> and imports the rewrite model.</li>
-                    <li>If you did not download the rewrite model yourself, add <code>--download-model</code> to fetch it from Google Drive.</li>
+                    <li>If you did not download the rewrite model yourself, add <code>--download-model</code> to fetch it directly from this server (resumable HTTP).</li>
                     <li><code>--engine-models</code> pre-downloads the 27 detection engine models (hf-mirror.com); <code>--service</code> installs a systemd user unit that starts at login.</li>
                     <li>Linux cannot borrow system RAM, so with &lt; 16 GB VRAM detection runs on the CPU and the GPU is kept for the rewrite model.</li>
                 </ul>
@@ -101,7 +101,7 @@ unzip sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pre>
                     <thead><tr><th>渠道</th><th>适合</th><th>说明</th></tr></thead>
                     <tbody>
                         <tr><td><strong>Cloud Drive（首选）</strong></td><td>全部文件：后端安装包、改写模型、Windows / Linux 完整便携包</td><td>国内直连最快，无需登录；打开分享后进入 <code>windows/</code>、<code>ubuntu/</code> 或 <code>models/</code></td></tr>
-                        <tr><td><strong>本站直链</strong></td><td>后端安装包</td><td>点击即下载</td></tr>
+                        <tr><td><strong>本站直链</strong></td><td>后端安装包与 <code>v8_1</code> 改写模型（GGUF）</td><td>点击即下，支持断点续传</td></tr>
                         <tr><td><strong>Google Drive</strong></td><td>海外用户</td><td>需能访问 Google</td></tr>
                         <tr><td><strong>百度网盘</strong></td><td>Windows 完整便携包</td><td>8 个 2 GB 分卷，客户端比网页快</td></tr>
                         <tr><td><strong>GitHub</strong></td><td>开发者</td><td><code>git clone https://github.com/Collazure/deai.git</code></td></tr>
@@ -119,13 +119,13 @@ unzip sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pre>
                 <h3>安装（把第 1、2 步下载的两个文件放在“下载”文件夹）</h3>
                 <pre class="docs-code"><code>Expand-Archive SlopTotal-Backend-Windows-*.zip -DestinationPath D:\
 cd D:\SlopTotal-Backend-Windows-*
-mkdir models_gguf; move $HOME\Downloads\sloptotal-deai-bilingual-q4_k_m.gguf models_gguf\
+mkdir models_gguf; move $HOME\Downloads\sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf models_gguf\
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 <h3>说明</h3>
                 <ul>
                     <li><code>install.ps1</code> 按锁定版本（torch 2.11.0+cu128）创建 worker 环境，并把改写模型导入 Ollama。</li>
-                    <li>没有手动下载改写模型时，可改用 <code>install.ps1 -DownloadModel</code> 从 Google Drive 自动下载（需境外网络）。</li>
+                    <li>没有手动下载改写模型时，可改用 <code>install.ps1 -DownloadModel</code> 从本站直链自动下载（国内直连）。</li>
                     <li>27 个检测引擎模型在首次检测时自动下载（hf-mirror.com）。</li>
                     <li>显存不够时 Windows 驱动会自动借用内存，检测与改写都在 GPU 上运行。</li>
                 </ul>
@@ -140,12 +140,12 @@ powershell -ExecutionPolicy Bypass -File .\start_launcher.ps1</code></pre>
                 <h3>安装（把第 1、2 步下载的两个文件放在“下载”文件夹）</h3>
                 <pre class="docs-code"><code>tar xzf SlopTotal-Backend-Ubuntu-*.tar.gz
 cd SlopTotal-Backend-Ubuntu-*
-mkdir -p models_gguf && mv ~/Downloads/sloptotal-deai-bilingual-q4_k_m.gguf models_gguf/
+mkdir -p models_gguf && mv ~/Downloads/sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf models_gguf/
 bash install.sh --engine-models --service</code></pre>
                 <h3>说明</h3>
                 <ul>
                     <li><code>install.sh</code> 按锁定版本（torch 2.11.0+cu128）创建 worker 环境，把 Ollama 下载到 <code>./ollama</code>，并导入改写模型。</li>
-                    <li>没有手动下载改写模型时，可加 <code>--download-model</code> 从 Google Drive 自动下载（需境外网络）。</li>
+                    <li>没有手动下载改写模型时，可加 <code>--download-model</code> 从本站直链自动下载（国内直连）。</li>
                     <li><code>--engine-models</code> 预先下载 27 个检测引擎模型（hf-mirror.com）；<code>--service</code> 安装 systemd 用户服务，登录后自动启动。</li>
                     <li>Linux 不能借用内存，所以显存 &lt; 16 GB 时检测在 CPU 上运行，GPU 只给改写模型。</li>
                 </ul>
@@ -173,7 +173,7 @@ unzip sloptotal-backend-skill.zip -d ~/.agents/skills/</code></pre>
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/download.js?v=20261211a"></script>
+<script src="/static/js/download.js?v=20261230a"></script>
 <script>
 (function () {
     function syncDocLang() {

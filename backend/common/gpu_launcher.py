@@ -86,7 +86,7 @@ POLISH_CONFIG_URL = os.getenv(
     "https://sloptotal.mon1tr.com/static/backend-config/polish_config.json",
 ).strip()
 POLISH_CONFIG_CACHE = WORK_DIR / ".sloptotal_polish_config.json"
-BACKEND_VERSION_FALLBACK = "2026.12.11.1"
+BACKEND_VERSION_FALLBACK = "2026.12.30.1"
 _polish_cfg_cache: dict = {}
 _polish_cfg_fetched_at: float = 0.0
 _OLLAMA_MODELS_CACHE: dict[str, Any] = {"models": set(), "fetched_at": 0.0}
@@ -622,7 +622,7 @@ def ensure_worker_ready(timeout: float = WORKER_READY_TIMEOUT_SEC) -> bool:
 
 
 def unload_ollama_model(include_loaded: bool = True) -> None:
-    models_to_unload = {"sloptotal-deai", "sloptotal-deai-qwen3", _select_polish_model()}
+    models_to_unload = {"sloptotal-deai-v8", "sloptotal-deai", "sloptotal-deai-qwen3", _select_polish_model()}
     if include_loaded:
         try:
             conn = http.client.HTTPConnection(OLLAMA_HOST, OLLAMA_PORT, timeout=3)
@@ -814,11 +814,16 @@ def _call_ollama_chat(
     num_ctx: int = 2048,
     system: str | None = None,
 ) -> str:
-    messages = [{"role": "system", "content": system}] if system else []
-    messages.append({"role": "user", "content": prompt})
+    model_name = _select_polish_model()
+    is_gemma = any(k in model_name.lower() for k in ("gemma", "deai-v8"))
+    if is_gemma and system:
+        messages = [{"role": "user", "content": f"{system}\n\n{prompt}"}]
+    else:
+        messages = [{"role": "system", "content": system}] if system else []
+        messages.append({"role": "user", "content": prompt})
     body = json.dumps(
         {
-            "model": _select_polish_model(),
+            "model": model_name,
             "messages": messages,
             "stream": False,
             "keep_alive": keep_alive,

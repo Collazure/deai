@@ -27,14 +27,14 @@ ENGINE_MODELS=0
 SERVICE=0
 OLLAMA_DOWNLOAD=1
 OLLAMA_VERSION="${OLLAMA_VERSION:-v0.40.21}"
-MODEL_NAME="sloptotal-deai-bilingual"
-GGUF_NAME="sloptotal-deai-bilingual-q4_k_m.gguf"
-GGUF_SHA256="e2949f1b821956faa80422e7c640d90cf645a43375996e831c93df63825dbced"
-GGUF_DRIVE_ID="1krPj2mhpm-lEHBl1lY9djWIN-ICFhX1l"
+MODEL_NAME="sloptotal-deai-v8"
+GGUF_NAME="sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf"
+GGUF_SHA256="eded4c3294a6c0cd341bb1caa10b76f6a9f6e8c7550e129d2d11555ad9886a7d"
+GGUF_DEFAULT_URL="https://sloptotal.m3m3.net/static/downloads/sloptotal-deai-v8_1-gemma2-9b-q4_k_m.gguf"
 TORCH_INDEX="${TORCH_INDEX:-https://download.pytorch.org/whl/cu128}"
 UPSTREAM_REPO="https://github.com/pablocaeg/sloptotal.git"
 UPSTREAM_COMMIT="2969b15fa0109248da63cabb9ce86bb986a04a38"
-SYNC_BUNDLE_URL="${SLOPTOTAL_SYNC_URL:-https://sloptotal.mon1tr.com/api/sync/bundle.tar.gz}"
+SYNC_BUNDLE_URL="${SLOPTOTAL_SYNC_URL:-https://sloptotal.m3m3.net/api/sync/bundle.tar.gz}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -153,17 +153,13 @@ if [ "$SKIP_MODEL" -eq 0 ]; then
   GGUF="$ROOT/models_gguf/$GGUF_NAME"
   mkdir -p "$ROOT/models_gguf"
   if [ ! -f "$GGUF" ] && [ "$DOWNLOAD_MODEL" -eq 1 ]; then
-    if [ -n "${GGUF_URL:-}" ]; then
-      say "downloading GGUF from \$GGUF_URL (4.4 GB, resumable)"
-      curl -fL -C - --retry 5 -o "$GGUF" "$GGUF_URL"
-    else
-      say "downloading GGUF from Google Drive (4.4 GB, resumable)"
-      "$PY" "$ROOT/scripts/download_drive.py" "$GGUF_DRIVE_ID" "$GGUF" --sha256 "$GGUF_SHA256"
-    fi
+    DL_URL="${GGUF_URL:-$GGUF_DEFAULT_URL}"
+    say "downloading GGUF from $DL_URL (5.4 GB, resumable)"
+    curl -fL -C - --retry 5 -o "$GGUF" "$DL_URL"
   fi
   if [ ! -f "$GGUF" ]; then
     say "GGUF not found: $GGUF"
-    say "download $GGUF_NAME (see https://sloptotal.mon1tr.com/download) into models_gguf/ and rerun,"
+    say "download $GGUF_NAME (see https://sloptotal.m3m3.net/download) into models_gguf/ and rerun,"
     say "or rerun with --download-model (Google Drive; set GGUF_URL=<direct link> for another mirror)."
   else
     say "verifying SHA256 ..."
@@ -221,4 +217,4 @@ say "done. next steps:"
 [ "$ENGINE_MODELS" -eq 1 ] || say "  - engine models: rerun with --engine-models (or copy an existing cache into $ROOT/models)"
 [ "$SERVICE" -eq 1 ] || say "  - start:  $ROOT/start_launcher.sh   (or rerun with --service for autostart)"
 say "  - check:  curl http://127.0.0.1:8090/launcher/status"
-say "  - open https://sloptotal.mon1tr.com -> Compute -> Local GPU (http://127.0.0.1:8090)"
+say "  - open https://sloptotal.m3m3.net -> Compute -> Local GPU (http://127.0.0.1:8090)"
