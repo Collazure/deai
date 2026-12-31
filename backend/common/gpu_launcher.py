@@ -141,6 +141,19 @@ _polish_active = False
 _polish_progress = {"phase": "idle", "percent": 0, "completed": 0, "total": 0, "updated_at": time.time()}
 _polish_cancel = threading.Event()
 _polish_start_lock = threading.Lock()
+_active_job_id: str | None = None
+
+try:
+    import docx_pipeline as _docx_pipe
+except Exception:
+    _docx_pipe = None
+
+try:
+    import job_store as _job_store_mod
+    _JOB_STORE = _job_store_mod.JobStore(WORK_DIR / "data" / "jobs.db")
+except Exception:
+    _job_store_mod = None
+    _JOB_STORE = None
 
 
 def _watch_client_disconnect(sock, done: threading.Event) -> None:
@@ -183,6 +196,11 @@ def _report_polish(phase: str, percent: float, completed: int = 0, total: int = 
             _polish_progress["detail"] = merged
         else:
             _polish_progress["detail"] = dict(detail)
+    if _JOB_STORE is not None and _active_job_id:
+        try:
+            _JOB_STORE.update_progress(_active_job_id, dict(_polish_progress), status="running")
+        except Exception:
+            pass
 
 
 def _report_polish_substep(**fields) -> None:
@@ -192,6 +210,11 @@ def _report_polish_substep(**fields) -> None:
     merged.update(fields)
     _polish_progress["detail"] = merged
     _polish_progress["updated_at"] = time.time()
+    if _JOB_STORE is not None and _active_job_id:
+        try:
+            _JOB_STORE.update_progress(_active_job_id, dict(_polish_progress))
+        except Exception:
+            pass
 
 
 def _log_polish(message: str) -> None:
@@ -1669,6 +1692,123 @@ def _passes_paragraph_check(original: str, candidate: str, profile: dict) -> boo
     return True
 
 
+
+def _norm_alnum_cjk(s: str) -> str:
+    return re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", str(s or "").lower())
+
+
+def _max_verbatim_overlap(candidate: str, references: list[str] | None) -> int:
+    if not candidate or not references:
+        return 0
+    cand_n = _norm_alnum_cjk(candidate)
+    if len(cand_n) < 10:
+        return 0
+    best = 0
+    for ref in references:
+        ref_n = _norm_alnum_cjk(ref)
+        if len(ref_n) < 10:
+            continue
+        for i in range(0, len(cand_n) - 9, 3):
+            probe = cand_n[i : i + 10]
+            pos = ref_n.find(probe)
+            if pos >= 0:
+                l = 10
+                while i + l < len(cand_n) and pos + l < len(ref_n) and cand_n[i + l] == ref_n[pos + l]:
+                    l += 1
+                if l > best:
+                    best = l
+    return best
+
+
+def _two_stage_rewrite_paragraph(
+    body: str,
+    keep_alive: str,
+    profile: dict,
+    in_context_fn,
+    avoid_refs: list[str] | None = None,
+) -> tuple[str | None, float | None]:
+    """Run deconstruct -> redraft from bullets, score in context, and guard semantics."""
+    try:
+        bullets = _deconstruct_paragraph_ollama(body, keep_alive=keep_alive)
+        if not bullets or len(bullets.strip()) < 15:
+            return None, None
+    except Exception:
+        return None, None
+    best_cand = None
+    best_score = None
+    for _ in range(2):
+        if _polish_cancel.is_set():
+            break
+        try:
+            cand = _redraft_from_bullets_ollama(bullets, keep_alive=keep_alive, anchors=profile.get("anchors"))
+            cand = _normalise_candidate_punct(_clean_llm_output(cand))
+            if not cand or not _passes_paragraph_check(body, cand, profile):
+                continue
+            if not _passes_semantic(body, cand):
+                continue
+            if avoid_refs and _max_verbatim_overlap(cand, avoid_refs) >= 16:
+                continue
+            sc = _document_score(in_context_fn(cand))
+            if best_score is None or sc < best_score:
+                best_score = sc
+                best_cand = cand
+        except Exception:
+            continue
+    return best_cand, best_score
+
+
+def _polish_single_paragraph(
+    paragraph: str,
+    strength: float | None = None,
+    anchors: list[str] | None = None,
+    auto_two_stage: bool = True,
+    avoid_snippets: list[str] | None = None,
+    previous_candidate: str | None = None,
+) -> dict:
+    if not _ensure_ollama_running():
+        raise RuntimeError("Ollama service is not available on 127.0.0.1:11434")
+    if _score_backend == "local" and not ensure_worker_ready():
+        raise RuntimeError("SlopTotal worker failed to become ready")
+    profile = _strength_profile(strength)
+    profile["anchors"] = [str(a).strip() for a in (anchors or []) if str(a).strip()][:12]
+    profile["temp_base"] = min(0.95, float(profile.get("temp_base", 0.78)) + 0.06)
+    before_sc = _document_score(paragraph)
+    avoid_refs = [paragraph] + [str(s) for s in (avoid_snippets or []) if str(s).strip()]
+    best_text = paragraph
+    best_score = before_sc
+    two_stage_used = False
+
+    def _ctx(c):
+        return c
+
+    chunks = _split_into_chunks(paragraph)
+    new_chunks = []
+    for ch in chunks:
+        nc, _, _ = _rewrite_chunk(ch, keep_alive="5m", profile=profile, in_context=_ctx, base_score=best_score)
+        new_chunks.append(nc)
+    cand = "".join(new_chunks).strip()
+    if cand and cand != (previous_candidate or "").strip() and _passes_paragraph_check(paragraph, cand, profile) and _passes_semantic(paragraph, cand):
+        sc = _document_score(cand)
+        if sc < best_score:
+            best_text = cand
+            best_score = sc
+
+    if auto_two_stage and (best_score > 35.0 or (avoid_snippets and _max_verbatim_overlap(best_text, avoid_refs) >= 13)):
+        ts_cand, ts_sc = _two_stage_rewrite_paragraph(paragraph, "5m", profile, _ctx, avoid_refs=avoid_refs)
+        if ts_cand and ts_sc is not None and ts_cand != (previous_candidate or "").strip():
+            if ts_sc < best_score or (avoid_snippets and _max_verbatim_overlap(ts_cand, avoid_refs) < _max_verbatim_overlap(best_text, avoid_refs)):
+                best_text = ts_cand
+                best_score = ts_sc
+                two_stage_used = True
+
+    return {
+        "original": paragraph,
+        "rewritten": best_text,
+        "score_before": round(before_sc, 1),
+        "score_after": round(best_score, 1),
+        "two_stage_used": two_stage_used,
+    }
+
 def _polish_text(
     text: str,
     threshold: float = 0.0,
@@ -1684,6 +1824,10 @@ def _polish_text(
     run_index: int = 1,
     run_total: int = 1,
     keyword_anchors: list[str] | None = None,
+    auto_two_stage: bool = False,
+    avoid_snippets: list[str] | None = None,
+    locked_indices: set[int] | None = None,
+    job_id: str | None = None,
 ) -> dict:
     t0 = time.monotonic()
     _polish_progress["detail"] = {
@@ -1813,6 +1957,8 @@ def _polish_text(
 
     work_total = len(para_meta)
     work_done = 0
+    para_results: list[dict] = []
+    avoid_refs_global = [str(s) for s in (avoid_snippets or []) if str(s).strip()]
     for idx, part in enumerate(parts):
         if idx not in para_meta:
             continue
@@ -1824,7 +1970,20 @@ def _polish_text(
             cancelled = True
             break
         init_score, init_raw = para_meta[idx]
+        if locked_indices and idx in locked_indices:
+            para_results.append({
+                "index": idx, "original": stripped, "rewritten": stripped,
+                "score_before": round(init_score, 1), "score_after": round(init_score, 1),
+                "changed": False, "locked": True, "two_stage": False,
+            })
+            work_done += 1
+            continue
         if init_score < threshold:
+            para_results.append({
+                "index": idx, "original": stripped, "rewritten": stripped,
+                "score_before": round(init_score, 1), "score_after": round(init_score, 1),
+                "changed": False, "locked": False, "two_stage": False,
+            })
             continue
 
         # Keep structural labels ("摘要：", "关键词：", ...) out of the rewrite and
@@ -1947,10 +2106,44 @@ def _polish_text(
             current = best_body if best_body else candidate_body
             current_score = best_doc if best_body else trial_score
 
-        if best_part is not None and best_doc <= doc_score - profile["accept_delta"]:
+        used_two_stage = False
+        need_avoid = bool(avoid_refs_global and _max_verbatim_overlap(best_body or body, avoid_refs_global) >= 13)
+        if auto_two_stage and (best_doc > max(float(threshold or 0.0), 35.0) or need_avoid) and not _polish_cancel.is_set():
+            def _ts_ctx(cand):
+                para = f"{leading}{label}{cand}{trailing}"
+                return "".join(doc_parts[:idx] + [para] + doc_parts[idx + 1 :])
+            ts_body, ts_doc = _two_stage_rewrite_paragraph(
+                body, keep_alive=keep_alive, profile=profile, in_context_fn=_ts_ctx,
+                avoid_refs=avoid_refs_global if avoid_refs_global else None,
+            )
+            if ts_body and ts_doc is not None and (ts_doc < best_doc or need_avoid):
+                best_body = ts_body
+                best_part = f"{leading}{label}{ts_body}{trailing}"
+                best_doc = ts_doc
+                used_two_stage = True
+
+        changed_this = False
+        if best_part is not None and (best_doc <= doc_score - profile["accept_delta"] or (need_avoid and best_doc <= doc_score + 2.0)):
             doc_parts[idx] = best_part
             doc_score = best_doc
             rewritten_paragraphs += 1
+            changed_this = True
+        p_item = {
+            "index": idx,
+            "original": stripped,
+            "rewritten": (best_part.strip() if changed_this and best_part else stripped),
+            "score_before": round(init_score, 1),
+            "score_after": round(best_doc if changed_this else init_score, 1),
+            "changed": changed_this,
+            "locked": False,
+            "two_stage": used_two_stage,
+        }
+        para_results.append(p_item)
+        if _JOB_STORE is not None and job_id:
+            try:
+                _JOB_STORE.save_paragraph_result(job_id, p_item)
+            except Exception:
+                pass
         work_done += 1
         _report_polish(
             "Rewriting paragraphs",
@@ -2003,6 +2196,7 @@ def _polish_text(
         "mode": mode,
         "strength": profile["strength"],
         "polish_model": _select_polish_model(gpu_info),
+        "paragraphs_detail": para_results,
     }
 
 
@@ -2035,7 +2229,7 @@ class LauncherHandler(BaseHTTPRequestHandler):
 
     def _send_cors_headers(self) -> None:
         self.send_header("Access-Control-Allow-Origin", self._cors_origin())
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.send_header("Access-Control-Allow-Private-Network", "true")
         self.send_header("Vary", "Origin")
@@ -2097,10 +2291,78 @@ class LauncherHandler(BaseHTTPRequestHandler):
                 self._send_json(502, {"ok": False, "error": f"Update check failed: {e}"})
             return
 
+        if path == "/launcher/jobs":
+            if _JOB_STORE is None:
+                self._send_json(200, {"jobs": []})
+                return
+            self._send_json(200, {"jobs": _JOB_STORE.list_jobs(limit=50)})
+            return
+
+        if path.startswith("/launcher/jobs/") and path.endswith("/events"):
+            jid = path[len("/launcher/jobs/") : -len("/events")].strip("/")
+            if _JOB_STORE is None or not jid:
+                self._send_json(404, {"error": "Job not found"})
+                return
+            job = _JOB_STORE.get_job(jid)
+            if not job:
+                self._send_json(404, {"error": "Job not found"})
+                return
+            self.send_response(200)
+            self._send_cors_headers()
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            q = _JOB_STORE.bus.subscribe(jid)
+            try:
+                init_evt = {"event": "snapshot", "job": _JOB_STORE.slim_snapshot(job)}
+                self.wfile.write(f"data: {json.dumps(init_evt, ensure_ascii=False)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+                while job.get("status") in ("queued", "running"):
+                    try:
+                        evt = q.get(timeout=15.0)
+                        self.wfile.write(f"data: {json.dumps(evt, ensure_ascii=False)}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                        if evt.get("event") in ("done", "error"):
+                            break
+                    except Exception:
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+                        cur = _JOB_STORE.get_job(jid)
+                        if not cur or cur.get("status") not in ("queued", "running"):
+                            break
+            except OSError:
+                pass
+            finally:
+                _JOB_STORE.bus.unsubscribe(jid, q)
+            return
+
+        if path.startswith("/launcher/jobs/"):
+            jid = path[len("/launcher/jobs/") :].strip("/")
+            if _JOB_STORE is None or not jid:
+                self._send_json(404, {"error": "Job not found"})
+                return
+            job = _JOB_STORE.get_job(jid)
+            if not job:
+                self._send_json(404, {"error": "Job not found"})
+                return
+            self._send_json(200, {"job": job})
+            return
+
         if any(path.startswith(prefix) for prefix in PROXY_PREFIXES):
             self._proxy_to_worker("GET")
             return
 
+        self._send_json(404, {"error": "Not found"})
+
+    def do_DELETE(self) -> None:
+        _touch_activity()
+        path = self.path.split("?", 1)[0]
+        if path.startswith("/launcher/jobs/"):
+            jid = path[len("/launcher/jobs/") :].strip("/")
+            ok = _JOB_STORE.delete_job(jid) if (_JOB_STORE is not None and jid) else False
+            self._send_json(200 if ok else 404, {"deleted": ok, "job_id": jid})
+            return
         self._send_json(404, {"error": "Not found"})
 
     def do_POST(self) -> None:
@@ -2134,12 +2396,121 @@ class LauncherHandler(BaseHTTPRequestHandler):
                 self._send_json(200, res)
                 if res.get("restart_required"):
                     def _delayed_reexec() -> None:
+                        deadline = time.monotonic() + 1800.0
+                        while globals().get("_polish_active") and time.monotonic() < deadline:
+                            time.sleep(1.5)
                         time.sleep(0.6)
                         stop_worker_and_unload()
                         os.execv(sys.executable, [sys.executable] + sys.argv)
                     threading.Thread(target=_delayed_reexec, daemon=True).start()
             except Exception as e:
                 self._send_json(502, {"ok": False, "error": f"Update failed: {e}"})
+            return
+
+        if path == "/launcher/restart-if-idle":
+            def _idle_reexec() -> None:
+                deadline = time.monotonic() + 1800.0
+                while globals().get("_polish_active") and time.monotonic() < deadline:
+                    time.sleep(1.5)
+                time.sleep(0.5)
+                stop_worker_and_unload()
+                os.execv(sys.executable, [sys.executable] + sys.argv)
+            threading.Thread(target=_idle_reexec, daemon=True).start()
+            self._send_json(200, {"status": "restart_scheduled", "busy": bool(globals().get("_polish_active"))})
+            return
+
+        if path == "/api/polish/docx/extract":
+            if _docx_pipe is None:
+                self._send_json(500, {"error": "docx_pipeline module unavailable"})
+                return
+            try:
+                import base64 as _b64
+                raw = self._read_body()
+                req = json.loads(raw.decode("utf-8")) if raw else {}
+                docx_bytes = _b64.b64decode(req.get("docx_b64") or "")
+                res = _docx_pipe.extract_docx_paragraphs(docx_bytes)
+                self._send_json(200, res)
+            except Exception as e:
+                self._send_json(400, {"error": f"DOCX extract failed: {e}"})
+            return
+
+        if path == "/api/polish/docx/export":
+            if _docx_pipe is None:
+                self._send_json(500, {"error": "docx_pipeline module unavailable"})
+                return
+            try:
+                import base64 as _b64
+                raw = self._read_body()
+                req = json.loads(raw.decode("utf-8")) if raw else {}
+                docx_bytes = _b64.b64decode(req.get("docx_b64") or "")
+                replacements = {int(k): str(v) for k, v in (req.get("replacements") or {}).items()}
+                mode = "diff" if str(req.get("mode", "clean")) == "diff" else "clean"
+                out_bytes = _docx_pipe.rebuild_docx(docx_bytes, replacements, mode=mode)
+                self.send_response(200)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                self.send_header("Content-Length", str(len(out_bytes)))
+                self.end_headers()
+                self.wfile.write(out_bytes)
+                self.wfile.flush()
+            except Exception as e:
+                self._send_json(400, {"error": f"DOCX export failed: {e}"})
+            return
+
+        if path == "/api/polish/paragraph":
+            try:
+                raw = self._read_body()
+                req = json.loads(raw.decode("utf-8")) if raw else {}
+                para = str(req.get("paragraph") or "").strip()
+                if len(para) < 20:
+                    self._send_json(400, {"error": "Paragraph too short"})
+                    return
+                res = _polish_single_paragraph(
+                    para,
+                    strength=float(req["strength"]) if req.get("strength") is not None else None,
+                    anchors=req.get("anchors") if isinstance(req.get("anchors"), list) else None,
+                    auto_two_stage=bool(req.get("auto_two_stage", True)),
+                    avoid_snippets=req.get("avoid_snippets") if isinstance(req.get("avoid_snippets"), list) else None,
+                    previous_candidate=req.get("previous_candidate"),
+                )
+                self._send_json(200, res)
+            except Exception as e:
+                self._send_json(500, {"error": f"Paragraph polish failed: {e}"})
+            return
+
+        if path == "/launcher/jobs/batch":
+            if _JOB_STORE is None:
+                self._send_json(500, {"error": "job_store unavailable"})
+                return
+            try:
+                raw = self._read_body()
+                req = json.loads(raw.decode("utf-8")) if raw else {}
+                items = req.get("items") or []
+                if not isinstance(items, list) or not items:
+                    self._send_json(400, {"error": "items array required"})
+                    return
+                job_ids = []
+                for item in items[:20]:
+                    txt = str(item.get("text") or "").strip()
+                    fname = str(item.get("filename") or "document.txt")[:160]
+                    if len(txt) < 50:
+                        continue
+                    opts = {
+                        "strength": item.get("strength", 0.9),
+                        "threshold": item.get("threshold", 0),
+                        "auto_two_stage": bool(item.get("auto_two_stage", True)),
+                        "avoid_snippets": item.get("avoid_snippets") or [],
+                        "anchors": item.get("anchors") or [],
+                        "docx_b64": item.get("docx_b64") or "",
+                        "docx_indices": item.get("docx_indices") or [],
+                    }
+                    j = _JOB_STORE.create_job(kind="polish", input_text=txt, filename=fname, options=opts, status="queued")
+                    job_ids.append(j["job_id"])
+                    if hasattr(self.server, "batch_worker") and self.server.batch_worker is not None:
+                        self.server.batch_worker.enqueue(j["job_id"])
+                self._send_json(200, {"job_ids": job_ids})
+            except Exception as e:
+                self._send_json(400, {"error": f"Batch submit failed: {e}"})
             return
 
         if path == "/api/calibration/sync":
@@ -2180,6 +2551,11 @@ class LauncherHandler(BaseHTTPRequestHandler):
                 paragraph_rounds = max(1, min(3, int(req.get("rounds", 2) or 2)))
                 use_surgery = bool(req.get("style_surgery", False))
                 sentence_level = bool(req.get("sentence_level", False))
+                auto_two_stage = bool(req.get("auto_two_stage", False))
+                raw_avoid = req.get("avoid_snippets")
+                avoid_snippets = [str(s).strip() for s in raw_avoid if str(s).strip()][:80] if isinstance(raw_avoid, list) else []
+                raw_locked = req.get("locked_indices")
+                locked_indices = {int(x) for x in raw_locked} if isinstance(raw_locked, list) else None
                 raw_anchors = req.get("anchors")
                 keyword_anchors = (
                     [str(a).strip() for a in raw_anchors if str(a).strip()][:12]
@@ -2196,7 +2572,7 @@ class LauncherHandler(BaseHTTPRequestHandler):
                         strength = max(0.0, min(1.0, float(req["strength"])))
                     except (TypeError, ValueError):
                         strength = None
-                global _polish_active, _score_backend
+                global _polish_active, _score_backend, _active_job_id
                 raw_det = str(req.get("detect_backend") or "auto").strip().lower()
                 if raw_det == "server":
                     resolved_score_backend = "server"
@@ -2228,6 +2604,19 @@ class LauncherHandler(BaseHTTPRequestHandler):
                     f"strength={strength if strength is not None else 'default'} "
                     f"scorer={_score_backend}"
                 )
+                _active_job_id = None
+                if _JOB_STORE is not None:
+                    try:
+                        _job_rec = _JOB_STORE.create_job(
+                            kind="polish",
+                            input_text=text,
+                            filename=str(req.get("filename") or "")[:160],
+                            options={"strength": strength, "auto_two_stage": auto_two_stage},
+                            status="running",
+                        )
+                        _active_job_id = _job_rec["job_id"]
+                    except Exception:
+                        _active_job_id = None
                 _report_polish("Queued", 2)
                 client_done = threading.Event()
                 threading.Thread(
@@ -2253,6 +2642,10 @@ class LauncherHandler(BaseHTTPRequestHandler):
                             run_index=_run + 1,
                             run_total=runs,
                             keyword_anchors=keyword_anchors,
+                            auto_two_stage=auto_two_stage,
+                            avoid_snippets=avoid_snippets,
+                            locked_indices=locked_indices,
+                            job_id=_active_job_id,
                         )
                         if result is None or (
                             attempt.get("after_score") is not None
@@ -2277,6 +2670,19 @@ class LauncherHandler(BaseHTTPRequestHandler):
                                 after_score_note="no_improvement: original kept",
                             )
                 finally:
+                    if _JOB_STORE is not None and _active_job_id:
+                        try:
+                            if result is not None:
+                                _JOB_STORE.complete_job(
+                                    _active_job_id,
+                                    result.get("polished_text", ""),
+                                    paragraphs=result.get("paragraphs_detail"),
+                                    meta={"before_score": result.get("before_score"), "after_score": result.get("after_score")},
+                                    status="stopped" if result.get("cancelled") else "completed",
+                                )
+                        except Exception:
+                            pass
+                    _active_job_id = None
                     client_done.set()
                     _polish_active = False
                     _polish_progress.pop("detail", None)
@@ -2433,6 +2839,41 @@ def main() -> None:
     reaper.start()
 
     server = ThreadingHTTPServer((LAUNCHER_HOST, LAUNCHER_PORT), LauncherHandler)
+    if _JOB_STORE is not None and _job_store_mod is not None:
+        def _run_batch_job(job: dict) -> None:
+            global _polish_active, _active_job_id
+            jid = job["job_id"]
+            opts = job.get("options") or {}
+            while _polish_active:
+                time.sleep(1.5)
+            with _polish_start_lock:
+                _polish_active = True
+                _polish_cancel.clear()
+                _active_job_id = jid
+            try:
+                _JOB_STORE.update_progress(jid, {"phase": "running", "percent": 2.0}, status="running")
+                res = _polish_text(
+                    job.get("input_text", ""),
+                    threshold=float(opts.get("threshold", 0) or 0),
+                    strength=float(opts["strength"]) if opts.get("strength") is not None else 0.9,
+                    keyword_anchors=opts.get("anchors") or [],
+                    auto_two_stage=bool(opts.get("auto_two_stage", True)),
+                    avoid_snippets=opts.get("avoid_snippets") or [],
+                    job_id=jid,
+                )
+                _JOB_STORE.complete_job(
+                    jid,
+                    res.get("polished_text", ""),
+                    paragraphs=res.get("paragraphs_detail"),
+                    meta={"before_score": res.get("before_score"), "after_score": res.get("after_score")},
+                    status="stopped" if res.get("cancelled") else "completed",
+                )
+            finally:
+                _active_job_id = None
+                _polish_active = False
+        server.batch_worker = _job_store_mod.BatchQueueWorker(_JOB_STORE, _run_batch_job)
+    else:
+        server.batch_worker = None
     server.daemon_threads = True
     try:
         server.serve_forever()

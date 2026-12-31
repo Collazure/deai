@@ -312,7 +312,16 @@ def main() -> int:
         f"(+{len(res['added'])} ~{len(res['updated'])} -{len(res['deleted'])})."
     )
     if res["restart_required"]:
-        print("[update] Launcher files changed; restart launcher to load the new version.")
+        try:
+            req = urllib.request.Request("http://127.0.0.1:8090/launcher/restart-if-idle", data=b"{}", method="POST")
+            with urllib.request.urlopen(req, timeout=3.0) as r:
+                info = json.loads(r.read().decode("utf-8"))
+            if info.get("busy"):
+                print("[update] Launcher is busy; auto-restart scheduled once current job finishes.")
+            else:
+                print("[update] Launcher auto-restart triggered cleanly.")
+        except Exception:
+            print("[update] Launcher files changed; restart launcher to load the new version.")
     return 0
 
 

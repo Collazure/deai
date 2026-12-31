@@ -4,6 +4,9 @@
     if (!inputEl || !outputEl) return;
 
     var runBtn = document.getElementById("polish-run-btn");
+    var pendingAvoidSnippets = [];
+    var twoStageChk = document.getElementById("polish-two-stage");
+    var plagAvoidChk = document.getElementById("polish-plag-avoid");
     var stopBtn = document.getElementById("polish-stop-btn");
     var activePolishAbort = null;
     var activePolishCancelled = false;
@@ -2043,6 +2046,10 @@
                             rounds: getRounds(),
                             sentence_level: window.__sloptotalGetSentenceLevel ? window.__sloptotalGetSentenceLevel() : false,
                             style_surgery: window.__sloptotalGetStyleSurgery ? window.__sloptotalGetStyleSurgery() : false,
+                            auto_two_stage: twoStageChk ? !!twoStageChk.checked : true,
+                            avoid_snippets: (plagAvoidChk && plagAvoidChk.checked) ? pendingAvoidSnippets : [],
+                            locked_indices: (window.ST_POLISH_DIFF && window.ST_POLISH_DIFF.getLockedIndices) ? window.ST_POLISH_DIFF.getLockedIndices() : [],
+                            filename: (window.ST_POLISH_DOCX && window.ST_POLISH_DOCX.getFilename) ? window.ST_POLISH_DOCX.getFilename() : "",
                             // "server" = Server CPU Only: the launcher scores via the cloud
                             // /api/polish-score and keeps only the rewrite model in VRAM.
                             // "auto" lets the local launcher offload scoring to the server on <=10 GB GPUs.
@@ -2105,12 +2112,25 @@
                     fullReportBtn.disabled = false;
                     if (slopRecheckBtn) slopRecheckBtn.disabled = false;
                     renderSlopPanel("result");
+                    if (localValid.ok && Array.isArray(data.paragraphs_detail) && window.ST_POLISH_DIFF) {
+                        window.ST_POLISH_DIFF.render(data.paragraphs_detail, {
+                            localBase: pol.url,
+                            strength: getStrength(),
+                            anchors: parseAnchors(),
+                            autoTwoStage: twoStageChk ? !!twoStageChk.checked : true,
+                            avoidSnippets: (plagAvoidChk && plagAvoidChk.checked) ? pendingAvoidSnippets : [],
+                            onUpdateText: function (mergedText) {
+                                outputEl.value = mergedText;
+                            }
+                        });
+                    }
                     savePolishHistory({
                         status: "completed",
                         pct: 100,
                         outputText: outputEl.value,
                         scoreBefore: data.before_score,
-                        scoreAfter: localValid.ok ? data.after_score : data.before_score
+                        scoreAfter: localValid.ok ? data.after_score : data.before_score,
+                        meta: { paragraphs_detail: data.paragraphs_detail || [] }
                     }, true);
                     if (localValid.ok && !activePolishCancelled) {
                         await runOneClickScalpelRefine(true);
@@ -2326,6 +2346,21 @@
             }
             sessionStorage.removeItem("sloptotal:polish_draft");
         }
+        var handoffRaw = sessionStorage.getItem("sloptotal:polish_handoff");
+        if (handoffRaw) {
+            var handoff = JSON.parse(handoffRaw);
+            if (handoff && handoff.text) {
+                inputEl.value = handoff.text;
+                if (Array.isArray(handoff.avoid_snippets)) {
+                    pendingAvoidSnippets = handoff.avoid_snippets;
+                }
+                if (plagAvoidChk) plagAvoidChk.checked = true;
+                showNotice(polishLang() === "zh"
+                    ? ("已从查重报告导入正文及 " + pendingAvoidSnippets.length + " 处相似片段，已自动开启「查重联合避让」与「两阶段深改」。")
+                    : ("Imported text and " + pendingAvoidSnippets.length + " matched snippet(s) from Plagiarism Report with Plagiarism Avoidance enabled."));
+            }
+            sessionStorage.removeItem("sloptotal:polish_handoff");
+        }
         var restoreRaw = sessionStorage.getItem("sloptotal:polish_restore");
         if (restoreRaw) {
             var rest = JSON.parse(restoreRaw);
@@ -2369,6 +2404,117 @@
                 showNotice("Draft loaded from your report. Configure a Local GPU node or custom LLM API, then click Start De-AI Polish.");
             }
         }, 2200);
+    }
+
+    // Wire DOCX single-file pipeline, Batch Queue + SSE, and Local Jobs strip
+    function getLocalPolishBase() {
+        var pol = (window.ST_COMPUTE && window.ST_COMPUTE.resolvePolishBackend) ? window.ST_COMPUTE.resolvePolishBackend() : null;
+        if (pol && pol.type === "local" && pol.url) return pol.url;
+        var prefs = (window.ST_COMPUTE && window.ST_COMPUTE.getPrefs) ? window.ST_COMPUTE.getPrefs() : null;
+        return (prefs && prefs.local_gpu_url) ? prefs.local_gpu_url : "http://127.0.0.1:8090";
+    }
+
+    var docxInput = document.getElementById("polish-docx-input");
+    if (docxInput && window.ST_POLISH_DOCX) {
+        docxInput.addEventListener("change", function () {
+            var file = docxInput.files && docxInput.files[0];
+            if (!file) return;
+            showNotice("");
+            window.ST_POLISH_DOCX.extractDocxFile(file, getLocalPolishBase(), function (bodyText) {
+                inputEl.value = bodyText;
+                if (typeof updateLengthHint === "function") updateLengthHint();
+            }, function (errMsg) {
+                showNotice(errMsg);
+            });
+            docxInput.value = "";
+        });
+    }
+
+    var cleanDocxBtn = document.getElementById("polish-export-clean-docx");
+    if (cleanDocxBtn && window.ST_POLISH_DOCX) {
+        cleanDocxBtn.addEventListener("click", function () {
+            window.ST_POLISH_DOCX.exportDocx("clean", outputEl.value, getLocalPolishBase(), showNotice);
+        });
+    }
+    var diffDocxBtn = document.getElementById("polish-export-diff-docx");
+    if (diffDocxBtn && window.ST_POLISH_DOCX) {
+        diffDocxBtn.addEventListener("click", function () {
+            window.ST_POLISH_DOCX.exportDocx("diff", outputEl.value, getLocalPolishBase(), showNotice);
+        });
+    }
+
+    var batchInput = document.getElementById("polish-batch-input");
+    if (batchInput && window.ST_POLISH_DOCX) {
+        batchInput.addEventListener("change", function () {
+            var files = Array.prototype.slice.call(batchInput.files || []);
+            if (!files.length) return;
+            var base = getLocalPolishBase();
+            var zh = polishLang() === "zh";
+            Promise.all(files.map(function (f) {
+                if (/\.docx$/i.test(f.name)) {
+                    return new Promise(function (resolve) {
+                        window.ST_POLISH_DOCX.extractDocxFile(f, base, function (txt) {
+                            resolve({ filename: f.name, text: txt, strength: getStrength(), auto_two_stage: twoStageChk ? !!twoStageChk.checked : true });
+                        }, function () { resolve(null); });
+                    });
+                }
+                return f.text().then(function (txt) {
+                    return { filename: f.name, text: txt, strength: getStrength(), auto_two_stage: twoStageChk ? !!twoStageChk.checked : true };
+                });
+            })).then(function (items) {
+                var valid = items.filter(function (x) { return x && x.text && x.text.trim().length >= 50; });
+                if (!valid.length) return;
+                return fetch(base + "/launcher/jobs/batch", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ items: valid })
+                }).then(function (r) { return r.json(); }).then(function (d) {
+                    var ids = (d && d.job_ids) || [];
+                    showNotice(zh ? ("已加入本机后台队列 " + ids.length + " 篇任务（支持 SSE 断点续传与刷新恢复）。") : ("Queued " + ids.length + " background job(s) on Local GPU."));
+                    ids.forEach(function (jid) {
+                        window.ST_POLISH_DOCX.watchJobSSE(base, jid, function () {
+                            window.ST_POLISH_DOCX.refreshLocalJobs(base, restoreJobFromLocal);
+                        });
+                    });
+                    window.ST_POLISH_DOCX.refreshLocalJobs(base, restoreJobFromLocal);
+                });
+            }).catch(function (err) {
+                showNotice((zh ? "批量排队失败：" : "Batch queue failed: ") + (err.message || err));
+            }).finally(function () {
+                batchInput.value = "";
+            });
+        });
+    }
+
+    function restoreJobFromLocal(job) {
+        if (!job) return;
+        if (job.input_text) inputEl.value = job.input_text;
+        if (job.output_text) {
+            outputEl.value = job.output_text;
+            copyBtn.disabled = false;
+            fullReportBtn.disabled = false;
+        }
+        if (job.meta && job.meta.before_score != null) {
+            beforePill.textContent = "Before: " + job.meta.before_score;
+            beforePill.hidden = false;
+        }
+        if (job.meta && job.meta.after_score != null) {
+            afterPill.textContent = "After: " + job.meta.after_score;
+            afterPill.hidden = false;
+        }
+        if (Array.isArray(job.paragraphs) && job.paragraphs.length && window.ST_POLISH_DIFF) {
+            window.ST_POLISH_DIFF.render(job.paragraphs, {
+                localBase: getLocalPolishBase(),
+                strength: getStrength(),
+                anchors: parseAnchors(),
+                autoTwoStage: twoStageChk ? !!twoStageChk.checked : true,
+                onUpdateText: function (mergedText) { outputEl.value = mergedText; }
+            });
+        }
+    }
+
+    if (window.ST_POLISH_DOCX) {
+        window.ST_POLISH_DOCX.refreshLocalJobs(getLocalPolishBase(), restoreJobFromLocal);
     }
 
     if (stopBtn) stopBtn.addEventListener("click", function () {

@@ -202,9 +202,9 @@
                 "【第 2 步：阅读 Skill 并自动部署后端】",
                 "先阅读刚安装的 sloptotal-backend/SKILL.md 与 sloptotal-backend/references/DEPLOY.md；" + deployLine,
                 "【第 3 步：自检确认就绪】",
-                "运行 python st_cli.py status（Linux 用 python3），确认 launcher=online、polish_model=sloptotal-deai-v8、version >= 2026.12.30.6。",
-                "【第 4 步：接管日常后端操作】",
-                "部署完成后向我汇报安装目录、显卡识别档位与服务状态。之后只要我发给你论文/文本或指令（如「检测 AI 分」「降 AI 改写」「更新后端」「释放显存」「查看状态」），请你直接按 SKILL.md 调用 st_cli.py 或 http://127.0.0.1:8090 接口替我执行并返回结果。"
+                "运行 python st_cli.py status（Linux 用 python3），确认 launcher=online、polish_model=sloptotal-deai-v8、version >= 2026.12.31.1。",
+                "【第 4 步：接管日常后端操作（含 DOCX 与 MCP）】",
+                "部署完成后向我汇报安装目录、显卡识别档位与服务状态。之后只要我发给你论文（含 .docx 原格式排版）/文本或指令（如「检测 AI 分」「降 AI 改写」「查重」「更新后端」「释放显存」），请你直接按 SKILL.md 调用 st_cli.py（polish-docx / jobs / mcp_server.py）或 http://127.0.0.1:8090 接口替我执行并返回结果。"
             ].join("\n");
         }
         var skillCmdEn = isWin
@@ -224,9 +224,9 @@
             "[Step 2: Read the Skill & Deploy the Backend]",
             "Read the installed sloptotal-backend/SKILL.md and sloptotal-backend/references/DEPLOY.md; " + deployLineEn,
             "[Step 3: Verify Readiness]",
-            "Run `python st_cli.py status` (`python3` on Linux) and confirm launcher=online, polish_model=sloptotal-deai-v8, and version >= 2026.12.30.6.",
-            "[Step 4: Operate Backend on My Behalf]",
-            "Report the install folder, GPU tier, and readiness. From then on, whenever I ask to detect AI scores, polish/de-AI files, update the backend, free VRAM, or check status, execute it directly via `st_cli.py` or `http://127.0.0.1:8090` per SKILL.md without needing a browser."
+            "Run `python st_cli.py status` (`python3` on Linux) and confirm launcher=online, polish_model=sloptotal-deai-v8, and version >= 2026.12.31.1.",
+            "[Step 4: Operate Backend on My Behalf (incl. DOCX & MCP)]",
+            "Report the install folder, GPU tier, and readiness. From then on, whenever I ask to detect AI scores, polish/de-AI files (including format-preserving .docx via `polish-docx`), check plagiarism, update the backend, or free VRAM, execute it directly via `st_cli.py`, `mcp_server.py`, or `http://127.0.0.1:8090` per SKILL.md without needing a browser."
         ].join("\n");
     }
 

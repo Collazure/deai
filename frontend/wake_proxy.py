@@ -785,8 +785,10 @@ class WakeProxyHandler(BaseHTTPRequestHandler):
         m = c.get("st_session")
         return m.value if m else ""
 
-    def _read_json_body(self) -> dict:
+    def _read_json_body(self, max_bytes: int = 32 * 1024 * 1024) -> dict:
         length = int(self.headers.get("Content-Length", "0") or "0")
+        if length > max_bytes:
+            raise ValueError(f"Request body too large ({length} > {max_bytes})")
         raw = self.rfile.read(length) if length > 0 else b"{}"
         return json.loads(raw.decode("utf-8")) if raw else {}
 
@@ -1086,6 +1088,80 @@ class WakeProxyHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": str(e)})
             return
 
+        if path == "/api/user/history" and self.command == "GET":
+            user = user_store.get_user_by_session(self._get_session_token())
+            if not user:
+                self._send_json(401, {"error": "Please sign in first."})
+                return
+            try:
+                items = user_store.list_user_history(user["id"], limit=200)
+                self._send_json(200, {"items": items})
+            except Exception as e:
+                log.warning("user/history GET error: %s", e)
+                self._send_json(500, {"error": "Failed to load history"})
+            return
+
+        if path == "/api/user/history" and self.command == "POST":
+            user = user_store.get_user_by_session(self._get_session_token())
+            if not user:
+                self._send_json(401, {"error": "Please sign in first."})
+                return
+            try:
+                body = self._read_json_body()
+                entry = body.get("entry") if isinstance(body, dict) and isinstance(body.get("entry"), dict) else body
+                saved = user_store.upsert_user_history(user["id"], entry)
+                self._send_json(200, {"item": saved})
+            except ValueError as e:
+                self._send_json(400, {"error": str(e)})
+            except Exception as e:
+                log.warning("user/history POST error: %s", e)
+                self._send_json(500, {"error": "Failed to save history"})
+            return
+
+        if path == "/api/user/history/sync" and self.command == "POST":
+            user = user_store.get_user_by_session(self._get_session_token())
+            if not user:
+                self._send_json(401, {"error": "Please sign in first."})
+                return
+            try:
+                body = self._read_json_body()
+                entries = body.get("entries", []) if isinstance(body, dict) else []
+                merged = user_store.sync_user_history(user["id"], entries, limit=200)
+                self._send_json(200, {"items": merged})
+            except ValueError as e:
+                self._send_json(400, {"error": str(e)})
+            except Exception as e:
+                log.warning("user/history/sync error: %s", e)
+                self._send_json(500, {"error": "Failed to sync history"})
+            return
+
+        if path == "/api/user/history" and self.command == "DELETE":
+            user = user_store.get_user_by_session(self._get_session_token())
+            if not user:
+                self._send_json(401, {"error": "Please sign in first."})
+                return
+            try:
+                cleared = user_store.clear_user_history(user["id"])
+                self._send_json(200, {"cleared": cleared})
+            except Exception as e:
+                log.warning("user/history DELETE all error: %s", e)
+                self._send_json(500, {"error": "Failed to clear history"})
+            return
+
+        if path.startswith("/api/user/history/") and self.command == "DELETE":
+            user = user_store.get_user_by_session(self._get_session_token())
+            if not user:
+                self._send_json(401, {"error": "Please sign in first."})
+                return
+            try:
+                entry_id = unquote(path[len("/api/user/history/"):])
+                deleted = user_store.delete_user_history(user["id"], entry_id)
+                self._send_json(200, {"deleted": entry_id, "ok": deleted})
+            except Exception as e:
+                log.warning("user/history DELETE item error: %s", e)
+                self._send_json(500, {"error": "Failed to delete history"})
+            return
+
         # 3. Serve Local GPU, Polish & Guide HTML shells (zero Docker wake!)
         if self.command in ("GET", "HEAD") and path == "/guide":
             shell = SHELLS_DIR / "guide.html"
@@ -1095,6 +1171,12 @@ class WakeProxyHandler(BaseHTTPRequestHandler):
 
         if self.command in ("GET", "HEAD") and path == "/polish":
             shell = SHELLS_DIR / "polish.html"
+            if shell.is_file():
+                self._send_bytes(200, "text/html; charset=utf-8", shell.read_bytes(), cache="no-store")
+                return
+
+        if self.command in ("GET", "HEAD") and path == "/history":
+            shell = SHELLS_DIR / "history.html"
             if shell.is_file():
                 self._send_bytes(200, "text/html; charset=utf-8", shell.read_bytes(), cache="no-store")
                 return

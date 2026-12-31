@@ -26,7 +26,14 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 DEFAULT_DB_PATH = Path(
-    os.getenv("PLAGIARISM_DB_PATH", "/home/collazure/storage/plagiarism_index/plagiarism.db")
+    os.getenv("PLAGIARISM_DB_PATH", "/var/lib/sloptotal/index/plagiarism.db")
+)
+# Two-database layout: the Winnowing fingerprint table (hot lookup path, random
+# I/O) stays on NVMe in DEFAULT_DB_PATH; document bodies (bulk storage, read
+# only after candidates are ranked) live on the HDD. open_db ATTACHes this file
+# so all existing unqualified `docs` SQL keeps working across both databases.
+DOCS_DB_PATH = Path(
+    os.getenv("PLAGIARISM_DOCS_PATH", "/home/collazure/storage/plagiarism_index/plagiarism_docs.db")
 )
 
 CJK_K = 8
@@ -45,14 +52,20 @@ def open_db(db_path: Path = DEFAULT_DB_PATH, read_only: bool = False) -> sqlite3
     db_path = Path(db_path)
     if not read_only:
         db_path.parent.mkdir(parents=True, exist_ok=True)
+        DOCS_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     uri = f"file:{db_path}?mode=ro" if read_only else str(db_path)
     conn = sqlite3.connect(uri, uri=read_only, timeout=30.0, check_same_thread=False)
     conn.execute("PRAGMA cache_size = -65536")  # Hard cap ~64 MB RAM
     conn.execute("PRAGMA mmap_size = 0")        # Avoid OS mmap RAM bloat
     conn.execute("PRAGMA temp_store = FILE")
+    # ATTACH uses the same open flags as the main connection, so a read-only
+    # server connection reads the docs DB read-only as well.
+    conn.execute("ATTACH DATABASE ? AS docdb", (str(DOCS_DB_PATH),))
     if not read_only:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA synchronous = NORMAL")
+        # Fewer autocheckpoints during bulk indexing (WAL grows sequentially).
+        conn.execute("PRAGMA wal_autocheckpoint = 10000")
         init_schema(conn)
     return conn
 
@@ -60,7 +73,7 @@ def open_db(db_path: Path = DEFAULT_DB_PATH, read_only: bool = False) -> sqlite3
 def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(
         """
-        CREATE TABLE IF NOT EXISTS docs (
+        CREATE TABLE IF NOT EXISTS docdb.docs (
             doc_id INTEGER PRIMARY KEY AUTOINCREMENT,
             source TEXT NOT NULL,
             ext_id TEXT NOT NULL,
@@ -69,7 +82,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
             char_len INTEGER NOT NULL,
             text_z BLOB NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS idx_docs_source ON docs(source);
+        CREATE INDEX IF NOT EXISTS docdb.idx_docs_source ON docs(source);
 
         CREATE TABLE IF NOT EXISTS fps (
             fp INTEGER NOT NULL,
@@ -543,6 +556,27 @@ def _fetch_online_candidates(raw_text: str, timeout: float = 7.5) -> list[dict]:
     return results
 
 
+
+_NOISE_LINE_RE = re.compile(
+    r"(?:提示[:：]\s*评论内容为网友针对条目.{0,80}展开的讨论"
+    r"|网友针对条目.{0,60}讨论"
+    r"|免责声明[:：]?\s*(?:百度百科|维基百科)"
+    r"|编辑本段|词条标签[:：]|开放分类[:：]"
+    r"|本词条由[\u4e00-\u9fffA-Za-z0-9_]+(?:认证|编写|审核))",
+    re.I,
+)
+
+
+def _clean_candidate_noise(text: str) -> str:
+    if not text:
+        return ""
+    lines = []
+    for ln in text.splitlines():
+        if _NOISE_LINE_RE.search(ln):
+            continue
+        lines.append(ln)
+    return "\n".join(lines)
+
 def _find_matching_spans(
     q_raw: str,
     q_norm: str,
@@ -551,6 +585,7 @@ def _find_matching_spans(
     min_match_chars: int = 13,
 ) -> list[dict]:
     """Align normalized query against candidate text and map spans back to raw offsets."""
+    cand_raw = _clean_candidate_noise(cand_raw)
     c_norm, c_map = normalize_with_map(cand_raw)
     if not q_norm or not c_norm:
         return []
@@ -660,12 +695,17 @@ def get_stats(db_path: Path = DEFAULT_DB_PATH) -> dict:
         indexed_files = cur.execute("SELECT COUNT(*) FROM indexed_files WHERE status='done'").fetchone()[0]
         fps_sum = cur.execute("SELECT COALESCE(SUM(fps), 0) FROM indexed_files").fetchone()[0]
         db_size_mb = round(db_path.stat().st_size / (1024 * 1024), 1)
+        try:
+            docs_size_mb = round(DOCS_DB_PATH.stat().st_size / (1024 * 1024), 1)
+        except OSError:
+            docs_size_mb = 0.0
         return {
             "ready": docs_count > 0,
             "docs_count": docs_count,
             "fps_count": int(fps_sum),
             "sources": sources,
             "db_size_mb": db_size_mb,
+            "docs_db_size_mb": docs_size_mb,
             "indexed_files": indexed_files,
         }
     finally:
@@ -873,13 +913,23 @@ def check_plagiarism(
     text: str,
     db_path: Path = DEFAULT_DB_PATH,
     reference_text: str = "",
+    private_refs: list[dict] | None = None,
     sources: list[str] | None = None,
     min_match_chars: int = 13,
-    top_k: int = 18,
+    top_k: int = 40,
     enable_online: bool = True,
     cross_lingual: bool = True,
+    progress_cb=None,
 ) -> dict:
     t0 = time.monotonic()
+
+    def _p(pct: int, stage: str, detail: str = "") -> None:
+        if progress_cb:
+            try:
+                progress_cb(pct, stage, detail)
+            except Exception:
+                pass
+
     raw = str(text or "")
     q_norm, q_map = normalize_with_map(raw)
     total_norm_chars = len(q_norm)
@@ -916,19 +966,52 @@ def check_plagiarism(
             }
         )
 
+    # Optional in-memory private reference files (never persisted to public DB)
+    if isinstance(private_refs, list):
+        for ridx, pref in enumerate(private_refs[:20]):
+            if not isinstance(pref, dict):
+                continue
+            ptext = str(pref.get("text") or "").strip()
+            ptitle = str(pref.get("title") or f"Private Ref #{ridx + 1}").strip()[:160]
+            if len(ptext) >= 15:
+                candidates.append(
+                    {
+                        "doc_id": -100 - ridx,
+                        "source": "private",
+                        "ext_id": f"private_{ridx}",
+                        "title": ptitle,
+                        "url": "",
+                        "text": ptext,
+                        "fp_hits": 999998 - ridx,
+                    }
+                )
+
     # Stage 1: Disk-backed SQLite Winnowing fingerprint lookup
-    allowed_sources = set(sources) if sources else None
+    # The UI's "arxiv" checkbox covers both full-text arXiv and the separate
+    # arxiv_meta source produced by the OAI-PMH metadata harvester.
+    allowed_sources = None
+    if sources:
+        allowed_sources = set()
+        for _src in sources:
+            if _src == "arxiv":
+                allowed_sources.update(("arxiv", "arxiv_meta"))
+            else:
+                allowed_sources.add(_src)
     db_path = Path(db_path)
     if db_path.is_file() and (allowed_sources is None or len(allowed_sources) > 0):
+        _p(4, "fingerprint")
         q_fps = list(extract_fingerprints(raw))
         if q_fps:
+            _p(10, "lookup", f"{len(q_fps)}")
             conn = open_db(db_path, read_only=True)
             try:
                 cur = conn.cursor()
                 doc_hits: Counter[int] = Counter()
                 # Query in chunks of 400 to stay well under SQLite variable limit
-                for i in range(0, len(q_fps), 400):
-                    chunk = q_fps[i : i + 400]
+                _n_chunks = max(1, (len(q_fps) + 399) // 400)
+                for _chunk_i in range(0, len(q_fps), 400):
+                    _p(10 + int(30 * (_chunk_i // 400 + 1) / _n_chunks), "lookup")
+                    chunk = q_fps[_chunk_i : _chunk_i + 400]
                     placeholders = ",".join("?" for _ in chunk)
                     rows = cur.execute(
                         f"SELECT fp, doc_id FROM fps WHERE fp IN ({placeholders})",
@@ -979,6 +1062,7 @@ def check_plagiarism(
 
     # Stage 1b: Optional live online academic + encyclopedia recall (OpenAlex + Baidu Baike)
     if enable_online:
+        _p(45, "online")
         try:
             online_cands = _fetch_online_candidates(raw, timeout=7.5)
             candidates.extend(online_cands)
@@ -986,11 +1070,14 @@ def check_plagiarism(
             pass
 
     # Stage 2: Exact span + PaperPass-style clause-level weighted alignment
+    _p(55, "align")
     all_spans: list[dict] = []
     matched_sources: list[dict] = []
     covered_weight = [0.0] * len(raw)
 
-    for cand in candidates:
+    _n_cand = max(1, len(candidates))
+    for _ci, cand in enumerate(candidates):
+        _p(55 + int(30 * (_ci + 1) / _n_cand), "align", str(cand.get("title") or "")[:60])
         spans = _find_matching_spans(raw, q_norm, q_map, cand["text"], min_match_chars=eff_min_chars)
         if not spans:
             continue
@@ -1037,6 +1124,7 @@ def check_plagiarism(
 
     # Stage 2b: Optional ZH <-> EN cross-lingual plagiarism alignment
     if cross_lingual and total_norm_chars >= 25:
+        _p(88, "crosslingual")
         try:
             is_zh_q = cjk_count >= total_norm_chars * 0.25
             tr_pairs, cl_cands = _cross_lingual_candidates(
@@ -1082,6 +1170,39 @@ def check_plagiarism(
         except Exception:
             pass
 
+    # Collapse duplicated "A · A" titles and deduplicate matched_sources by title, URL, and excerpt
+    _seen_titles: set[tuple[str, str]] = set()
+    _seen_urls: set[str] = set()
+    _seen_excerpts: set[tuple[str, str]] = set()
+    _deduped: list[dict] = []
+    for _ms in sorted(matched_sources, key=lambda x: x.get("matched_chars", 0), reverse=True):
+        _title = str(_ms.get("title") or "").strip()
+        if " · " in _title:
+            _parts = [pt.strip() for pt in _title.split(" · ") if pt.strip()]
+            if len(_parts) >= 2 and len(set(_parts)) == 1:
+                _ms["title"] = _parts[0]
+        _src = str(_ms.get("source") or "")
+        _norm_title = re.sub(r"[\W_]+", "", str(_ms.get("title") or "").lower())
+        _norm_url = str(_ms.get("url") or "").strip().lower()
+        _norm_exc = re.sub(r"\s+", "", str(_ms.get("sample_excerpt") or "")[:80].lower())
+        _t_key = (_src, _norm_title) if _norm_title else None
+        _e_key = (_src, _norm_exc) if len(_norm_exc) >= 16 else None
+        if _t_key and _t_key in _seen_titles:
+            continue
+        if _norm_url and _norm_url in _seen_urls:
+            continue
+        if _e_key and _e_key in _seen_excerpts:
+            continue
+        if _t_key:
+            _seen_titles.add(_t_key)
+        if _norm_url:
+            _seen_urls.add(_norm_url)
+        if _e_key:
+            _seen_excerpts.add(_e_key)
+        _deduped.append(_ms)
+    matched_sources = _deduped
+
+    _p(95, "finalize")
     matched_chars = round(sum(covered_weight[i] for i in q_map))
     overall_rate = round(min(100.0, (matched_chars / total_norm_chars) * 100.0), 2)
 

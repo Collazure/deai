@@ -41,7 +41,24 @@ python3 st_cli.py analyze "待检测文本..." --json
 
 # 6. Polish / de-AI a document headlessly with progress polling
 python3 st_cli.py polish path/to/paper.txt -o path/to/paper_deai.txt --threshold 35 --strength 0.55 --runs 2 --rounds 2
+
+# 7. Polish a .docx file preserving formatting (produces _polished.docx and _diff.docx)
+python3 st_cli.py polish-docx path/to/paper.docx --two-stage
+
+# 8. List persistent jobs or start the stdio MCP Server
+python3 st_cli.py jobs
+python3 mcp_server.py
 ```
+
+## MCP Server Integration (stdio JSON-RPC 2.0)
+
+Register `python3 <backend_dir>/mcp_server.py` as a stdio MCP server in any MCP-compatible client. Exposed tools:
+- `sloptotal_status`
+- `sloptotal_detect`
+- `sloptotal_polish_text`
+- `sloptotal_polish_docx`
+- `sloptotal_check_plagiarism`
+- `sloptotal_list_jobs`
 
 ## Direct HTTP API Reference (`127.0.0.1:8090`)
 

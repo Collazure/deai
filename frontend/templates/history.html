@@ -23,6 +23,8 @@
                     <button type="button" class="st-btn st-btn--secondary st-btn--sm" data-filter="plagiarism" data-i18n="history_page.filter_plag">Plagiarism</button>
                 </div>
                 <div class="st-inline-row" style="flex-wrap:wrap;gap:8px;flex:1;justify-content:flex-end">
+                    <span id="history-sync-badge" class="st-prog__chip" style="display:inline-flex;align-items:center">Local</span>
+                    <button type="button" id="history-sync-btn" class="st-btn st-btn--secondary st-btn--sm" data-i18n="history_page.sync_now">Sync Now</button>
                     <input type="search" id="history-search" class="st-select" style="min-width:200px;max-width:280px;padding:5px 10px;background-image:none" placeholder="Search text or title…" data-i18n-placeholder="history_page.search_placeholder">
                     <button type="button" id="history-export-btn" class="st-btn st-btn--secondary st-btn--sm" data-i18n="history_page.export">Export JSON</button>
                     <button type="button" id="history-clear-btn" class="st-btn st-btn--secondary st-btn--sm" data-i18n="history_page.clear">Clear All</button>
@@ -38,4 +40,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/history.js?v=20261230a"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/history.js?v=20261231-b6d93c3"></script>{% endblock %}

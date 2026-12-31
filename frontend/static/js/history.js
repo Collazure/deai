@@ -76,6 +76,19 @@
         if (!enabled) return;
 
         var zh = lang() === "zh";
+        var syncBadge = document.getElementById("history-sync-badge");
+        if (syncBadge && window.ST_HISTORY && window.ST_HISTORY.getSyncState) {
+            var st = window.ST_HISTORY.getSyncState();
+            if (st.state === "syncing") {
+                syncBadge.textContent = zh ? "双端同步中…" : "Syncing…";
+            } else if (st.state === "synced") {
+                syncBadge.textContent = zh ? "已双端全量同步 ✓" : "Cloud + Local Synced ✓";
+            } else if (st.state === "error") {
+                syncBadge.textContent = zh ? "同步待重试（本机已保存）" : "Sync Pending (Saved Locally)";
+            } else {
+                syncBadge.textContent = zh ? "本机存储" : "Local";
+            }
+        }
         document.querySelectorAll("#history-filters [data-filter]").forEach(function (b) {
             var active = b.getAttribute("data-filter") === filter;
             b.className = "st-btn st-btn--sm " + (active ? "st-btn--primary" : "st-btn--secondary");
@@ -222,16 +235,28 @@
         if (clrBtn) {
             clrBtn.addEventListener("click", function () {
                 var zh = lang() === "zh";
-                if (confirm(zh ? "确定清空当前账号在本机的全部历史记录吗？" : "Clear all local history for this account?")) {
+                if (confirm(zh ? "确定清空当前账号在云端与本机的全部历史记录吗？" : "Clear all cloud and local history for this account?")) {
                     window.ST_HISTORY.clear();
                     render();
                 }
             });
+        }
+        var syncBtn = document.getElementById("history-sync-btn");
+        if (syncBtn) {
+            syncBtn.addEventListener("click", function () {
+                if (window.ST_HISTORY && window.ST_HISTORY.sync) {
+                    window.ST_HISTORY.sync().then(render);
+                }
+            });
+        }
+        if (window.ST_HISTORY && window.ST_HISTORY.isEnabled && window.ST_HISTORY.isEnabled() && window.ST_HISTORY.sync) {
+            window.ST_HISTORY.sync().then(render);
         }
         render();
     });
 
     window.addEventListener("st:computechange", render);
     window.addEventListener("st:authchange", render);
+    window.addEventListener("st:historychange", render);
     window.addEventListener("st:langchange", render);
 })();

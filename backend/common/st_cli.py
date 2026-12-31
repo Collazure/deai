@@ -181,6 +181,67 @@ def cmd_polish(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_polish_docx(args) -> int:
+    import base64
+    p = Path(args.input).expanduser().resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"DOCX not found: {p}")
+    b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+    ext = _http(f"{args.local}/api/polish/docx/extract", method="POST", payload={"docx_b64": b64}, timeout=60.0)
+    editable = [x for x in ext.get("paragraphs", []) if not x.get("skip")]
+    if not editable:
+        raise RuntimeError("No editable body paragraphs found in DOCX")
+    joined = "\n\n".join(x["text"] for x in editable)
+    pol = _http(
+        f"{args.local}/api/polish",
+        method="POST",
+        payload={
+            "text": joined,
+            "strength": args.strength,
+            "threshold": args.threshold,
+            "auto_two_stage": bool(args.two_stage),
+            "filename": p.name,
+        },
+        timeout=args.timeout,
+    )
+    out_paras = [s for s in str(pol.get("polished_text") or "").split("\n\n") if s.strip()]
+    replacements = {}
+    for i, item in enumerate(editable):
+        if i < len(out_paras):
+            replacements[str(item["index"])] = out_paras[i]
+    out_clean = Path(args.out_clean) if args.out_clean else p.with_name(f"{p.stem}_polished.docx")
+    out_diff = Path(args.out_diff) if args.out_diff else p.with_name(f"{p.stem}_diff.docx")
+    for mode, target in (("clean", out_clean), ("diff", out_diff)):
+        req = urllib.request.Request(
+            f"{args.local}/api/polish/docx/export",
+            data=json.dumps({"docx_b64": b64, "replacements": replacements, "mode": mode}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=120.0) as r:
+            target.write_bytes(r.read())
+    print(json.dumps({
+        "ok": True,
+        "clean_path": str(out_clean),
+        "diff_path": str(out_diff),
+        "editable_paragraphs": len(editable),
+        "before_score": pol.get("before_score"),
+        "after_score": pol.get("after_score"),
+    }, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_jobs(args) -> int:
+    data = _http(f"{args.local}/launcher/jobs?limit={int(args.limit)}", timeout=15.0)
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_mcp(args) -> int:
+    import mcp_server
+    return mcp_server.main()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="SlopTotal Agent-Friendly Backend CLI")
     ap.add_argument("--local", default=DEFAULT_LOCAL, help=f"Local launcher URL (default: {DEFAULT_LOCAL})")
@@ -216,6 +277,20 @@ def main() -> int:
     p_pol.add_argument("--quiet", action="store_true")
     p_pol.add_argument("--json", action="store_true")
 
+    p_docx = sub.add_parser("polish-docx", help="Extract, polish, and export clean + diff .docx files")
+    p_docx.add_argument("input", help="Input .docx file path")
+    p_docx.add_argument("--out-clean", help="Output clean .docx path")
+    p_docx.add_argument("--out-diff", help="Output tracked-changes diff .docx path")
+    p_docx.add_argument("--threshold", type=float, default=35.0)
+    p_docx.add_argument("--strength", type=float, default=0.90)
+    p_docx.add_argument("--two-stage", action="store_true", help="Enable auto two-stage deep rewrite")
+    p_docx.add_argument("--timeout", type=float, default=3600.0)
+
+    p_jobs = sub.add_parser("jobs", help="List recent persistent local GPU jobs")
+    p_jobs.add_argument("--limit", type=int, default=20)
+
+    sub.add_parser("mcp", help="Run stdio MCP server (mcp_server.py)")
+
     args = ap.parse_args()
     dispatch = {
         "status": cmd_status,
@@ -225,6 +300,9 @@ def main() -> int:
         "update": cmd_update,
         "analyze": cmd_analyze,
         "polish": cmd_polish,
+        "polish-docx": cmd_polish_docx,
+        "jobs": cmd_jobs,
+        "mcp": cmd_mcp,
     }
     try:
         return dispatch[args.cmd](args)

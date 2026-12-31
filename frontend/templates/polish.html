@@ -31,6 +31,7 @@
             </div>
             <div id="polish-queue-list" style="margin-top:6px;display:flex;flex-direction:column;gap:4px"></div>
         </div>
+        <div id="polish-local-jobs" class="st-inline-row" hidden style="margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center"></div>
 
         <div id="polish-progress" class="st-prog" hidden>
             <div class="st-prog__head">
@@ -48,8 +49,19 @@
             <div class="polish-pane">
                 <div class="polish-pane__head">
                     <h2 data-i18n="polish_page.source_head">Original Text</h2>
-                    <span class="polish-score-pill" id="polish-before-pill" hidden></span>
+                    <div class="st-inline-row" style="gap:8px;flex-wrap:wrap">
+                        <label class="st-btn st-btn--secondary st-btn--sm" style="cursor:pointer">
+                            <span data-i18n="polish_page.upload_docx">Upload .docx</span>
+                            <input type="file" id="polish-docx-input" accept=".docx" hidden>
+                        </label>
+                        <label class="st-btn st-btn--ghost st-btn--sm" style="cursor:pointer">
+                            <span data-i18n="polish_page.batch_upload">Batch Queue (.docx/.txt)</span>
+                            <input type="file" id="polish-batch-input" accept=".docx,.txt,.md" multiple hidden>
+                        </label>
+                        <span class="polish-score-pill" id="polish-before-pill" hidden></span>
+                    </div>
                 </div>
+                <div id="polish-docx-badge" class="st-prog__chip" hidden style="margin-bottom:8px"></div>
                 <textarea id="polish-input" class="polish-textarea" placeholder="Paste text to polish, or jump here from a detection report…" data-i18n-placeholder="polish_page.placeholder"></textarea>
                 <div id="polish-length-hint" class="st-inline-row" style="justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin:6px 0 0;font-size:12.5px;color:var(--text-muted);line-height:1.5">
                     <span id="polish-length-count"></span>
@@ -96,6 +108,14 @@
                             <input type="checkbox" id="polish-auto-recheck" checked>
                             <span data-i18n="polish_page.auto_recheck">Auto re-check score</span>
                         </label>
+                        <label class="st-check-row" style="font-size:13px">
+                            <input type="checkbox" id="polish-two-stage" checked>
+                            <span data-i18n="polish_page.two_stage">Auto Two-Stage Deep Rewrite</span>
+                        </label>
+                        <label class="st-check-row" style="font-size:13px">
+                            <input type="checkbox" id="polish-plag-avoid">
+                            <span data-i18n="polish_page.plag_avoid">Plagiarism Avoidance</span>
+                        </label>
                     </div>
                     <div class="polish-controls__actions">
                         <button type="button" id="polish-run-btn" class="st-btn st-btn--primary" data-i18n="polish_page.start">Start Polish</button>
@@ -111,6 +131,8 @@
                 </div>
                 <textarea id="polish-output" class="polish-textarea" readonly placeholder="Polished text will appear here…" data-i18n-placeholder="polish_page.out_placeholder"></textarea>
                 <div class="st-inline-row" style="justify-content:flex-end;flex-wrap:wrap;gap:8px">
+                    <button type="button" id="polish-export-clean-docx" class="st-btn st-btn--primary st-btn--sm" hidden data-i18n="polish_page.export_clean_docx">Export Clean .docx</button>
+                    <button type="button" id="polish-export-diff-docx" class="st-btn st-btn--secondary st-btn--sm" hidden data-i18n="polish_page.export_diff_docx">Export Diff .docx</button>
                     <button type="button" id="polish-copy-btn" class="st-btn st-btn--secondary" disabled data-i18n="polish.copy">Copy polished text</button>
                     <button type="button" id="polish-recheck-page-btn" class="st-btn st-btn--ghost" disabled data-i18n="polish_page.open_full_report">Open full 27-engine report →</button>
                 </div>
@@ -118,7 +140,12 @@
         </div>
 
         <div id="polish-para-list" class="polish-para-list" hidden></div>
+        <div id="polish-diff-root" hidden></div>
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/polish.js?v=20261230f"></script>{% endblock %}
+{% block scripts %}
+<script src="/static/js/polish_diff.js?v=20261231-b6d93c3"></script>
+<script src="/static/js/polish_docx.js?v=20261231-b6d93c3"></script>
+<script src="/static/js/polish.js?v=20261231-b6d93c3"></script>
+{% endblock %}

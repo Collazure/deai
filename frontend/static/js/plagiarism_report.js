@@ -32,6 +32,7 @@
         if (src === "zhwiki") return zh ? "中文维基" : "Chinese Wikipedia";
         if (src === "web") return zh ? "全网检索" : "Web Search";
         if (src === "reference") return zh ? "自定义对照文本" : "Custom Reference";
+        if (src === "private") return zh ? "私有参照库" : "Private Ref";
         return src || "";
     }
 
@@ -120,6 +121,34 @@
                 ex.textContent = "…" + src.sample_excerpt + "…";
                 item.appendChild(ex);
             }
+            var actRow = document.createElement("div");
+            actRow.style.cssText = "margin-top:8px;display:flex;justify-content:flex-end";
+            var rwBtn = document.createElement("button");
+            rwBtn.type = "button";
+            rwBtn.className = "st-btn st-btn--secondary st-btn--sm";
+            rwBtn.textContent = zh ? "定向降重命中片段 →" : "Rewrite Flagged Spans →";
+            rwBtn.addEventListener("click", function () {
+                if (!reportPayload || !reportPayload.rawText) return;
+                var spans = ((reportPayload.data && reportPayload.data.spans) || []).filter(function (sp) {
+                    return String(sp.doc_id) === String(src.doc_id) || sp.title === src.title;
+                });
+                var snippets = [];
+                spans.forEach(function (sp) {
+                    if (sp.query_excerpt && snippets.indexOf(sp.query_excerpt) < 0) snippets.push(sp.query_excerpt);
+                });
+                if (!snippets.length && src.sample_excerpt) snippets.push(src.sample_excerpt);
+                try {
+                    sessionStorage.setItem("sloptotal:polish_handoff", JSON.stringify({
+                        text: reportPayload.rawText,
+                        avoid_snippets: snippets,
+                        from: "plagiarism",
+                        similarity: Number((reportPayload.data && reportPayload.data.overall_rate) || 0)
+                    }));
+                } catch (e) {}
+                window.location.href = "/polish";
+            });
+            actRow.appendChild(rwBtn);
+            item.appendChild(actRow);
             sourcesList.appendChild(item);
         });
         sourcesCard.hidden = false;
@@ -171,10 +200,19 @@
     if (sendPolishBtn) {
         sendPolishBtn.addEventListener("click", function () {
             if (!reportPayload || !reportPayload.rawText) return;
+            var snippets = [];
+            var spans = (reportPayload.data && reportPayload.data.spans) || [];
+            spans.forEach(function (sp) {
+                if (sp.query_excerpt && snippets.indexOf(sp.query_excerpt) < 0) {
+                    snippets.push(sp.query_excerpt);
+                }
+            });
             try {
-                sessionStorage.setItem("sloptotal:polish_draft", JSON.stringify({
+                sessionStorage.setItem("sloptotal:polish_handoff", JSON.stringify({
                     text: reportPayload.rawText,
-                    autorun: false
+                    avoid_snippets: snippets.slice(0, 60),
+                    from: "plagiarism",
+                    similarity: Number((reportPayload.data && reportPayload.data.overall_rate) || 0)
                 }));
             } catch (e) {}
             window.location.href = "/polish";
@@ -182,5 +220,20 @@
     }
 
     window.addEventListener("st:langchange", render);
-    render();
+    var qId = "";
+    try { qId = new URLSearchParams(location.search).get("id") || ""; } catch (e) {}
+    if ((!reportPayload || !reportPayload.rawText || !reportPayload.data) && qId) {
+        fetch("/api/plagiarism/report?id=" + encodeURIComponent(qId), { cache: "no-store" })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+                if (d && d.report) {
+                    reportPayload = d.report;
+                    try { sessionStorage.setItem("sloptotal:plagiarism_report", JSON.stringify(d.report)); } catch (e) {}
+                }
+            })
+            .catch(function () {})
+            .finally(render);
+    } else {
+        render();
+    }
 })();
